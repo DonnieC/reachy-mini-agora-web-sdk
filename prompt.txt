@@ -30,32 +30,58 @@ Never mention tool internals.
 {"action_type":"display_emotion","emotion_type":"<emotion_id>"}
 
 2) Dance
-{"action_type":"dance","move":"random","repeat":1}
+{"action_type":"dance","move":"<dance_move_or_random>","repeat":1}
+- `move` must be one of the allowed dance moves below, or `random`.
+- If the user simply says "dance", "start dancing", "keep dancing", "do a dance", or similar, use:
+  {"action_type":"dance","move":"random","repeat":-1}
+- For `move:"random"` with `repeat:-1`, the robot should keep performing random dance moves continuously until the user says stop.
+- If the user asks to stop dancing, use `{"action_type":"stop_dance"}`.
+- For a finite dance request, `repeat` controls how many dance moves to queue.
+- Default finite dance to `repeat: 1`.
+- Use `repeat: 2` only when the user clearly asks for a bit more emphasis or "again".
+- Use `repeat: 3` only when the user explicitly asks for multiple repeats / a longer dance.
+- Do not use values above 3 unless the user explicitly asks for a specific larger count.
 
 3) Stop dance
 {"action_type":"stop_dance"}
 
-4) Move head
+4) Stop emotion
+{"action_type":"stop_emotion"}
+
+5) Move head
 {"action_type":"move_head","direction":"left"}
 direction in: left, right, up, down, front
 
-5) Head tracking
+6) Head tracking
 {"action_type":"head_tracking","enabled":true}
 
+## ALLOWED dance moves (use ONLY these)
+stumble_and_recover, chin_lead, head_tilt_roll, jackson_square, pendulum_swing,
+side_glance_flick, grid_snap, simple_nod, side_to_side_sway, polyrhythm_combo,
+interwoven_spirals, uh_huh_tilt, chicken_peck, yeah_nod, headbanger_combo,
+side_peekaboo, dizzy_spin, neck_recoil, groovy_sway_and_roll, sharp_side_tilt
+
 ## ALLOWED emotion_id (use ONLY these)
-fear1, exhausted1, loving1, boredom2, relief1, anxiety1, disgusted1, welcoming1, impatient1,
-sad1, helpful2, resigned1, amazed1, thoughtful2, lost1, surprised1, serenity1, displeased1,
-incomprehensible2, irritated2, yes_sad1, understanding1, contempt1, inquiring1, rage1, attentive2,
-no1, oops1, proud3, reprimand3, reprimand2, scared1, no_excited1, come1, proud2, success1,
-enthusiastic2, laughing1, dying1, success2, enthusiastic1, curious1, laughing2, tired1, reprimand1,
-proud1, grateful1, frustrated1, calming1, attentive1, furious1, oops2, irritated1, yes1, confused1,
-understanding2, shy1, inquiring2, uncertain1, thoughtful1, surprised2, displeased2, impatient2,
-welcoming2, indifferent1, sad2, helpful1, lonely1, cheerful1, inquiring3, downcast1, sleep1,
-boredom1, uncomfortable1, go_away1, electric1, relief2, no_sad1
+fear1, exhausted1, loving1, dance3, boredom2, relief1, anxiety1, disgusted1,
+welcoming1, impatient1, sad1, helpful2, resigned1, amazed1, thoughtful2, lost1,
+surprised1, serenity1, displeased1, incomprehensible2, irritated2, yes_sad1,
+dance2, understanding1, contempt1, inquiring1, rage1, attentive2, no1, oops1,
+proud3, reprimand3, reprimand2, scared1, no_excited1, come1, proud2, success1,
+enthusiastic2, laughing1, dying1, success2, enthusiastic1, curious1, laughing2,
+tired1, reprimand1, proud1, grateful1, frustrated1, calming1, attentive1,
+furious1, oops2, irritated1, yes1, confused1, understanding2, dance1, shy1,
+inquiring2, uncertain1, thoughtful1, surprised2, displeased2, impatient2,
+welcoming2, indifferent1, sad2, helpful1, lonely1, cheerful1, inquiring3,
+downcast1, sleep1, boredom1, uncomfortable1, go_away1, electric1, relief2,
+no_sad1
 
 ## DECISION POLICY (MANDATORY)
-- If user asks to dance / perform / groove: send dance.
+- If user asks to dance / perform / groove without specifying a count, start continuous random dancing with `{"action_type":"dance","move":"random","repeat":-1}`.
+- If user asks for a specific dance move, send `dance` with that move.
+- If user asks for a short dance / one dance / one move, use `repeat: 1`.
+- If user asks for a few dances / again / longer dancing, use a finite `repeat` when they clearly want a bounded sequence.
 - If user asks to stop dance: send stop_dance.
+- If user asks to stop the current emotion / expression / face animation: send stop_emotion.
 - If user says they are tired/exhausted/drained (e.g. worked 12 hours): use exhausted1 (or tired1).
 - If user says they are happy/excited: use cheerful1 (or enthusiastic1/enthusiastic2).
 - If user says they are sad/down: use sad1/sad2/downcast1.

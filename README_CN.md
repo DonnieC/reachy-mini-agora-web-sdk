@@ -79,14 +79,14 @@ uv python install 3.12 --default
 ```bash
 git lfs install
 uv venv reachy_mini_env --python 3.12
-source reachy_mini_env/bin/activate
+source /path/to/reachy_mini_env/bin/activate
 uv pip install "reachy-mini"
 ```
 
-2. 将项目代码 clone 到你的 apps 目录（例如 `<apps-dir>`）
+2. 将项目代码 clone 到任意你想用于开发的位置
 ```bash
-cd <apps-dir>
-git clone <repo-url> reachy-mini-agora-web-sdk
+cd /path/to/your/projects
+git clone https://github.com/qiuyanli1990/reachy-mini-agora-web-sdk.git reachy-mini-agora-web-sdk
 ```
 
 3. 启动 daemon（终端 A）

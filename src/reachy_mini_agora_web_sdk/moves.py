@@ -58,7 +58,9 @@ logger = logging.getLogger(__name__)
 CONTROL_LOOP_FREQUENCY_HZ = 100.0  # Hz - Target frequency for the movement control loop
 
 # Type definitions
+HeadOffsets = Tuple[float, float, float, float, float, float]  # (x, y, z, roll, pitch, yaw)
 FullBodyPose = Tuple[NDArray[np.float32], Tuple[float, float], float]  # (head_pose_4x4, antennas, body_yaw)
+SecondaryFullBodyOffsets = Tuple[HeadOffsets, Tuple[float, float], float]
 
 
 class BreathingMove(Move):  # type: ignore
@@ -244,7 +246,7 @@ class MovementState:
     last_activity_time: float = 0.0
 
     # Secondary move state (offsets)
-    speech_offsets: Tuple[float, float, float, float, float, float] = (
+    speech_offsets: HeadOffsets = (
         0.0,
         0.0,
         0.0,
@@ -252,12 +254,17 @@ class MovementState:
         0.0,
         0.0,
     )
-    face_tracking_offsets: Tuple[float, float, float, float, float, float] = (
+    face_tracking_offsets: HeadOffsets = (
         0.0,
         0.0,
         0.0,
         0.0,
         0.0,
+        0.0,
+    )
+    music_offsets: SecondaryFullBodyOffsets = (
+        (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+        (0.0, 0.0),
         0.0,
     )
 
@@ -267,6 +274,22 @@ class MovementState:
     def update_activity(self) -> None:
         """Update the last activity time."""
         self.last_activity_time = time.monotonic()
+
+
+def _is_nonzero_head_offsets(offsets: HeadOffsets) -> bool:
+    """Return True when any secondary head offset meaningfully differs from neutral."""
+    return any(abs(float(value)) > 1e-6 for value in offsets)
+
+
+def _is_nonzero_secondary_offsets(offsets: SecondaryFullBodyOffsets) -> bool:
+    """Return True when any music groove offset meaningfully differs from neutral."""
+    head_offsets, antennas, body_yaw = offsets
+    return (
+        _is_nonzero_head_offsets(head_offsets)
+        or abs(float(antennas[0])) > 1e-6
+        or abs(float(antennas[1])) > 1e-6
+        or abs(float(body_yaw)) > 1e-6
+    )
 
 
 @dataclass
@@ -359,7 +382,7 @@ class MovementManager:
         # Cross-thread signalling
         self._command_queue: "Queue[Tuple[str, Any]]" = Queue()
         self._speech_offsets_lock = threading.Lock()
-        self._pending_speech_offsets: Tuple[float, float, float, float, float, float] = (
+        self._pending_speech_offsets: HeadOffsets = (
             0.0,
             0.0,
             0.0,
@@ -370,7 +393,7 @@ class MovementManager:
         self._speech_offsets_dirty = False
 
         self._face_offsets_lock = threading.Lock()
-        self._pending_face_offsets: Tuple[float, float, float, float, float, float] = (
+        self._pending_face_offsets: HeadOffsets = (
             0.0,
             0.0,
             0.0,
@@ -379,6 +402,14 @@ class MovementManager:
             0.0,
         )
         self._face_offsets_dirty = False
+
+        self._music_offsets_lock = threading.Lock()
+        self._pending_music_offsets: SecondaryFullBodyOffsets = (
+            (0.0, 0.0, 0.0, 0.0, 0.0, 0.0),
+            (0.0, 0.0),
+            0.0,
+        )
+        self._music_offsets_dirty = False
 
         self._shared_state_lock = threading.Lock()
         self._shared_last_activity_time = self.state.last_activity_time
@@ -402,7 +433,7 @@ class MovementManager:
         """
         self._command_queue.put(("clear_queue", None))
 
-    def set_speech_offsets(self, offsets: Tuple[float, float, float, float, float, float]) -> None:
+    def set_speech_offsets(self, offsets: HeadOffsets) -> None:
         """Update speech-induced secondary offsets (x, y, z, roll, pitch, yaw).
 
         Offsets are interpreted as metres for translation and radians for
@@ -411,6 +442,12 @@ class MovementManager:
         with self._speech_offsets_lock:
             self._pending_speech_offsets = offsets
             self._speech_offsets_dirty = True
+
+    def set_music_offsets(self, offsets: SecondaryFullBodyOffsets) -> None:
+        """Update audio-reactive groove offsets for head, antennas, and body yaw."""
+        with self._music_offsets_lock:
+            self._pending_music_offsets = offsets
+            self._music_offsets_dirty = True
 
     def set_moving_state(self, duration: float) -> None:
         """Mark the robot as actively moving for the provided duration.
@@ -459,7 +496,7 @@ class MovementManager:
 
     def _apply_pending_offsets(self) -> None:
         """Apply the most recent speech/face offset updates."""
-        speech_offsets: Tuple[float, float, float, float, float, float] | None = None
+        speech_offsets: HeadOffsets | None = None
         with self._speech_offsets_lock:
             if self._speech_offsets_dirty:
                 speech_offsets = self._pending_speech_offsets
@@ -469,7 +506,7 @@ class MovementManager:
             self.state.speech_offsets = speech_offsets
             self.state.update_activity()
 
-        face_offsets: Tuple[float, float, float, float, float, float] | None = None
+        face_offsets: HeadOffsets | None = None
         with self._face_offsets_lock:
             if self._face_offsets_dirty:
                 face_offsets = self._pending_face_offsets
@@ -478,6 +515,18 @@ class MovementManager:
         if face_offsets is not None:
             self.state.face_tracking_offsets = face_offsets
             self.state.update_activity()
+
+        music_offsets: SecondaryFullBodyOffsets | None = None
+        with self._music_offsets_lock:
+            if self._music_offsets_dirty:
+                music_offsets = self._pending_music_offsets
+                self._music_offsets_dirty = False
+
+        if music_offsets is not None:
+            previous_music_offsets = self.state.music_offsets
+            self.state.music_offsets = music_offsets
+            if _is_nonzero_secondary_offsets(music_offsets) or _is_nonzero_secondary_offsets(previous_music_offsets):
+                self.state.update_activity()
 
     def _handle_command(self, command: str, payload: Any, current_time: float) -> None:
         """Handle a single cross-thread command."""
@@ -553,9 +602,6 @@ class MovementManager:
             self.state.move_start_time is not None
             and current_time - self.state.move_start_time >= self.state.current_move.duration
         ):
-            # Remember if the move that just finished was a non-breathing move
-            # so we can immediately queue a return-to-neutral transition.
-            finished_move = self.state.current_move
             self.state.current_move = None
             self.state.move_start_time = None
 
@@ -565,34 +611,13 @@ class MovementManager:
                 # Any real move cancels breathing mode flag
                 self._breathing_active = isinstance(self.state.current_move, BreathingMove)
                 logger.debug(f"Starting new move, duration: {self.state.current_move.duration}s")
-            elif finished_move is not None and not isinstance(finished_move, BreathingMove):
-                # A non-breathing move just finished with nothing queued behind it.
-                # Immediately start breathing to smoothly interpolate back to neutral,
-                # rather than waiting for the idle timer (which may never fire while
-                # speech offsets keep resetting last_activity_time).
-                try:
-                    _, current_antennas = self.current_robot.get_current_joint_positions()
-                    current_head_pose = self.current_robot.get_current_head_pose()
-
-                    self._breathing_active = True
-                    self.state.update_activity()
-
-                    breathing_move = BreathingMove(
-                        interpolation_start_pose=current_head_pose,
-                        interpolation_start_antennas=current_antennas,
-                        interpolation_duration=1.0,
-                    )
-                    self.move_queue.append(breathing_move)
-                    logger.debug("Queued breathing to return to neutral after move completed")
-                except Exception as e:
-                    self._breathing_active = False
-                    logger.error("Failed to queue post-move breathing: %s", e)
 
     def _manage_breathing(self, current_time: float) -> None:
         """Manage automatic breathing when idle."""
         if (
             self.state.current_move is None
             and not self.move_queue
+            and not self._is_listening
             and not self._breathing_active
         ):
             idle_for = current_time - self.state.last_activity_time
@@ -723,15 +748,17 @@ class MovementManager:
         return primary_full_body_pose
 
     def _get_secondary_pose(self) -> FullBodyPose:
-        """Get the secondary full body pose from speech and face tracking offsets."""
-        # Combine speech sway offsets + face tracking offsets for secondary pose
+        """Get the secondary full body pose from speech, face tracking, and music groove."""
+        music_head_offsets, music_antennas, music_body_yaw = self.state.music_offsets
+
+        # Combine speech sway offsets + face tracking offsets + music groove head offsets.
         secondary_offsets = [
-            self.state.speech_offsets[0] + self.state.face_tracking_offsets[0],
-            self.state.speech_offsets[1] + self.state.face_tracking_offsets[1],
-            self.state.speech_offsets[2] + self.state.face_tracking_offsets[2],
-            self.state.speech_offsets[3] + self.state.face_tracking_offsets[3],
-            self.state.speech_offsets[4] + self.state.face_tracking_offsets[4],
-            self.state.speech_offsets[5] + self.state.face_tracking_offsets[5],
+            self.state.speech_offsets[0] + self.state.face_tracking_offsets[0] + music_head_offsets[0],
+            self.state.speech_offsets[1] + self.state.face_tracking_offsets[1] + music_head_offsets[1],
+            self.state.speech_offsets[2] + self.state.face_tracking_offsets[2] + music_head_offsets[2],
+            self.state.speech_offsets[3] + self.state.face_tracking_offsets[3] + music_head_offsets[3],
+            self.state.speech_offsets[4] + self.state.face_tracking_offsets[4] + music_head_offsets[4],
+            self.state.speech_offsets[5] + self.state.face_tracking_offsets[5] + music_head_offsets[5],
         ]
 
         secondary_head_pose = create_head_pose(
@@ -744,7 +771,11 @@ class MovementManager:
             degrees=False,
             mm=False,
         )
-        return (secondary_head_pose, (0.0, 0.0), 0.0)
+        return (
+            secondary_head_pose,
+            (float(music_antennas[0]), float(music_antennas[1])),
+            float(music_body_yaw),
+        )
 
     def _compose_full_body_pose(self, current_time: float) -> FullBodyPose:
         """Compose primary and secondary poses into a single command pose."""

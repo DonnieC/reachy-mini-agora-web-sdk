@@ -41,6 +41,7 @@ class WebSpeechMotionBridge:
         self._robot = None
         self._movement_manager = None
         self._head_wobbler = None
+        self._music_groove = None
         self._last_level = 0.0
         self._last_speaking = False
         self._vad_speaking = False
@@ -79,6 +80,7 @@ class WebSpeechMotionBridge:
             from reachy_mini import ReachyMini
             from reachy_mini_agora_web_sdk.moves import MovementManager
             from reachy_mini_agora_web_sdk.audio.head_wobbler import HeadWobbler
+            from reachy_mini_agora_web_sdk.audio.music_groove import MusicGrooveController
         except Exception as exc:
             logger.warning("Unable to import Reachy motion modules for web wobble: %s", exc)
             return
@@ -93,12 +95,14 @@ class WebSpeechMotionBridge:
             self._movement_manager.set_listening(True)
             self._head_wobbler = HeadWobbler(set_speech_offsets=self._movement_manager.set_speech_offsets)
             self._head_wobbler.start()
+            self._music_groove = MusicGrooveController(set_music_offsets=self._movement_manager.set_music_offsets)
             self._running = True
-            logger.info("Web speech wobble bridge started (HeadWobbler pipeline)")
+            logger.info("Web speech wobble bridge started (speech wobble + groove pipeline)")
         except Exception as exc:
             self._running = False
             self._movement_manager = None
             self._head_wobbler = None
+            self._music_groove = None
             if self._robot is not None:
                 try:
                     self._robot.client.disconnect()
@@ -174,14 +178,20 @@ class WebSpeechMotionBridge:
         if not active:
             if self._movement_manager is not None:
                 self._movement_manager.set_speech_offsets((0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
+                self._movement_manager.set_music_offsets(((0.0, 0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0), 0.0))
             if self._head_wobbler is not None:
                 self._head_wobbler.reset()
+            if self._music_groove is not None:
+                self._music_groove.reset()
 
     def feed_audio_chunk(self, pcm_b64: str, level: float, sample_rate: int) -> None:
         """Feed PCM chunk (base64 int16) to HeadWobbler for energy-based motion."""
         if not self.enabled or self._head_wobbler is None:
             return
-        speaking_now = self._apply_vad_gate(level, time.monotonic())
+        now = time.monotonic()
+        if self._music_groove is not None and self._session_active:
+            self._music_groove.feed(level=level, now=now)
+        speaking_now = self._apply_vad_gate(level, now)
         if not speaking_now:
             return
         self._head_wobbler.feed_with_sample_rate(pcm_b64, int(sample_rate))
@@ -232,10 +242,17 @@ class WebSpeechMotionBridge:
             except Exception as exc:
                 logger.debug("Error stopping head wobbler: %s", exc)
         self._head_wobbler = None
+        if self._music_groove is not None:
+            try:
+                self._music_groove.reset()
+            except Exception as exc:
+                logger.debug("Error resetting music groove controller: %s", exc)
+        self._music_groove = None
 
         if self._movement_manager is not None:
             try:
                 self._movement_manager.set_listening(False)
+                self._movement_manager.set_music_offsets(((0.0, 0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0), 0.0))
                 self._movement_manager.stop()
             except Exception as exc:
                 logger.debug("Error stopping movement manager: %s", exc)

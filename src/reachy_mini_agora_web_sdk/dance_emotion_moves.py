@@ -6,7 +6,8 @@ and executed sequentially by the MovementManager.
 
 from __future__ import annotations
 import logging
-from typing import Tuple
+import random
+from typing import Sequence, Tuple
 
 import numpy as np
 from numpy.typing import NDArray
@@ -47,6 +48,59 @@ class DanceQueueMove(Move):  # type: ignore
         except Exception as e:
             logger.error(f"Error evaluating dance move '{self.move_name}' at t={t}: {e}")
             # Return neutral pose on error
+            from reachy_mini.utils import create_head_pose
+
+            neutral_head_pose = create_head_pose(0, 0, 0, 0, 0, 0, degrees=True)
+            return (neutral_head_pose, np.array([0.0, 0.0], dtype=np.float64), 0.0)
+
+
+class RandomDanceLoopMove(Move):  # type: ignore
+    """Loop through random dance moves indefinitely until externally stopped."""
+
+    def __init__(self, move_names: Sequence[str]):
+        """Initialize an endless random dance loop."""
+        names = [str(name) for name in move_names if str(name).strip()]
+        if not names:
+            raise ValueError("RandomDanceLoopMove requires at least one dance move")
+        self._move_names = names
+        self._current_move_name = self._pick_next_name(previous_name=None)
+        self._current_move = DanceMove(self._current_move_name)
+        self._segment_start_s = 0.0
+
+    @property
+    def duration(self) -> float:
+        """Continuous loop, so it never finishes on its own."""
+        return float("inf")
+
+    def _pick_next_name(self, previous_name: str | None) -> str:
+        """Pick the next random move, avoiding immediate repeats when possible."""
+        if len(self._move_names) == 1:
+            return self._move_names[0]
+        candidates = [name for name in self._move_names if name != previous_name]
+        return random.choice(candidates or list(self._move_names))
+
+    def _advance_to_time(self, t: float) -> float:
+        """Advance internal segments until t falls within the current dance move."""
+        local_t = max(0.0, float(t))
+        while local_t >= self._segment_start_s + float(self._current_move.duration):
+            self._segment_start_s += float(self._current_move.duration)
+            self._current_move_name = self._pick_next_name(previous_name=self._current_move_name)
+            self._current_move = DanceMove(self._current_move_name)
+        return local_t - self._segment_start_s
+
+    def evaluate(self, t: float) -> tuple[NDArray[np.float64] | None, NDArray[np.float64] | None, float | None]:
+        """Evaluate the current random dance segment and roll over when needed."""
+        try:
+            local_t = self._advance_to_time(t)
+            head_pose, antennas, body_yaw = self._current_move.evaluate(local_t)
+
+            if isinstance(antennas, tuple):
+                antennas = np.array([antennas[0], antennas[1]])
+
+            return (head_pose, antennas, body_yaw)
+
+        except Exception as e:
+            logger.error("Error evaluating random dance loop at t=%s: %s", t, e)
             from reachy_mini.utils import create_head_pose
 
             neutral_head_pose = create_head_pose(0, 0, 0, 0, 0, 0, degrees=True)

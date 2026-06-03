@@ -79,14 +79,14 @@ Make sure Git and Git LFS are installed on your OS first, then run:
 ```bash
 git lfs install
 uv venv reachy_mini_env --python 3.12
-source reachy_mini_env/bin/activate
+source /path/to/reachy_mini_env/bin/activate
 uv pip install "reachy-mini"
 ```
 
-2. Clone the project into your apps directory (for example `<apps-dir>`)
+2. Clone the project into any location you want to use for development
 ```bash
-cd <apps-dir>
-git clone <repo-url> reachy-mini-agora-web-sdk
+cd /path/to/your/projects
+git clone https://github.com/qiuyanli1990/reachy-mini-agora-web-sdk.git reachy-mini-agora-web-sdk
 ```
 
 3. Start daemon (Terminal A)

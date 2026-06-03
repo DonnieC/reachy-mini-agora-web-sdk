@@ -14,13 +14,19 @@ class HeadTracking(Tool):
     description = "Toggle head tracking state."
     parameters_schema = {
         "type": "object",
-        "properties": {"start": {"type": "boolean"}},
-        "required": ["start"],
+        "properties": {
+            "enabled": {"type": "boolean"},
+            "start": {"type": "boolean"},
+        },
+        "required": [],
     }
 
     async def __call__(self, deps: ToolDependencies, **kwargs: Any) -> Dict[str, Any]:
         """Enable or disable head tracking."""
-        enable = bool(kwargs.get("start"))
+        if "enabled" in kwargs:
+            enable = bool(kwargs.get("enabled"))
+        else:
+            enable = bool(kwargs.get("start"))
 
         # Update camera worker head tracking state
         if deps.camera_worker is not None:

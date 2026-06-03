@@ -1,4 +1,5 @@
 import logging
+import random
 from typing import Any, Dict
 
 from reachy_mini_agora_web_sdk.tools.core_tools import Tool, ToolDependencies
@@ -9,7 +10,7 @@ logger = logging.getLogger(__name__)
 # Initialize dance library
 try:
     from reachy_mini_dances_library.collection.dance import AVAILABLE_MOVES
-    from reachy_mini_agora_web_sdk.dance_emotion_moves import DanceQueueMove
+    from reachy_mini_agora_web_sdk.dance_emotion_moves import DanceQueueMove, RandomDanceLoopMove
 
     DANCE_AVAILABLE = True
 except ImportError as e:
@@ -19,10 +20,10 @@ except ImportError as e:
 
 
 class Dance(Tool):
-    """Play a named or random dance move once (or repeat). Non-blocking."""
+    """Play a named dance, a finite random sequence, or an endless random loop."""
 
     name = "dance"
-    description = "Play a named or random dance move once (or repeat). Non-blocking."
+    description = "Play a named dance, a finite random sequence, or an endless random loop."
     parameters_schema = {
         "type": "object",
         "properties": {
@@ -53,34 +54,46 @@ class Dance(Tool):
             },
             "repeat": {
                 "type": "integer",
-                "description": "How many times to repeat the move (default 1).",
+                "description": "Repeat count. For move='random', repeat<=0 means keep dancing until stop_dance.",
             },
         },
         "required": [],
     }
 
     async def __call__(self, deps: ToolDependencies, **kwargs: Any) -> Dict[str, Any]:
-        """Play a named or random dance move once (or repeat). Non-blocking."""
+        """Play a named dance, a finite random sequence, or an endless random loop."""
         if not DANCE_AVAILABLE:
             return {"error": "Dance system not available"}
 
-        move_name = kwargs.get("move")
+        move_name_raw = kwargs.get("move")
+        move_name = str(move_name_raw).strip() if move_name_raw is not None else "random"
         repeat = int(kwargs.get("repeat", 1))
 
         logger.info("Tool call: dance move=%s repeat=%d", move_name, repeat)
+        movement_manager = deps.movement_manager
+        available_names = list(AVAILABLE_MOVES.keys())
 
-        if not move_name or move_name == "random":
-            import random
+        if not available_names:
+            return {"error": "No dance moves available"}
 
-            move_name = random.choice(list(AVAILABLE_MOVES.keys()))
+        if move_name == "random" and repeat <= 0:
+            movement_manager.queue_move(RandomDanceLoopMove(available_names))
+            return {"status": "queued", "mode": "random_loop", "move": "random", "repeat": repeat}
 
-        if move_name not in AVAILABLE_MOVES:
+        if move_name != "random" and move_name not in AVAILABLE_MOVES:
             return {"error": f"Unknown dance move '{move_name}'. Available: {list(AVAILABLE_MOVES.keys())}"}
 
-        # Add dance moves to queue
-        movement_manager = deps.movement_manager
-        for _ in range(repeat):
-            dance_move = DanceQueueMove(move_name)
+        queue_count = max(1, repeat)
+        queued_moves: list[str] = []
+        for _ in range(queue_count):
+            selected_move = random.choice(available_names) if move_name == "random" else move_name
+            queued_moves.append(selected_move)
+            dance_move = DanceQueueMove(selected_move)
             movement_manager.queue_move(dance_move)
 
-        return {"status": "queued", "move": move_name, "repeat": repeat}
+        return {
+            "status": "queued",
+            "move": move_name,
+            "repeat": queue_count,
+            "queued_moves": queued_moves,
+        }
