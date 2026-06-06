@@ -1,3 +1,80 @@
-version https://git-lfs.github.com/spec/v1
-oid sha256:5dd4740d24b10227c7084f45fbb1cbafa6e27ec4772fa9e9cfd90eb638f2bf80
-size 3576
+<svg width="1920" height="1080" viewBox="0 0 1920 1080" xmlns="http://www.w3.org/2000/svg">
+  <defs>
+    <marker id="arrow" markerWidth="12" markerHeight="12" refX="10" refY="6" orient="auto">
+      <path d="M0,0 L12,6 L0,12 z" fill="#1f2937"/>
+    </marker>
+    <marker id="arrow2" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+      <path d="M0,0 L8,4 L0,8 z" fill="#374151"/>
+    </marker>
+    <style>
+      .title { font: 700 46px 'PingFang SC','Microsoft YaHei','Helvetica Neue',Arial,sans-serif; fill:#111827; }
+      .box { fill:#ffffff; stroke:#1f2937; stroke-width:3; rx:18; ry:18; }
+      .inner { fill:#f8fbff; stroke:#334155; stroke-width:2.4; rx:12; ry:12; }
+      .small { fill:#fff7ed; stroke:#9a3412; stroke-width:2.2; rx:12; ry:12; }
+      .h1 { font: 700 34px 'Helvetica Neue',Arial,sans-serif; fill:#111827; }
+      .h2 { font: 700 30px 'Helvetica Neue',Arial,sans-serif; fill:#111827; }
+      .txt { font: 500 24px 'Helvetica Neue',Arial,sans-serif; fill:#1f2937; }
+      .cap { font: 500 22px 'Helvetica Neue',Arial,sans-serif; fill:#334155; }
+      .line { stroke:#1f2937; stroke-width:4; fill:none; marker-end:url(#arrow); }
+      .line2 { stroke:#374151; stroke-width:3.5; fill:none; marker-end:url(#arrow2); }
+    </style>
+  </defs>
+
+  <rect x="0" y="0" width="1920" height="1080" fill="#f8fafc"/>
+  <text x="80" y="90" class="title">Reachy Mini Agora ConvoAI Solution Architecture</text>
+
+  <!-- Left: Reachy mini zone -->
+  <rect x="70" y="180" width="470" height="760" class="box"/>
+  <text x="130" y="255" class="h1">Reachy mini</text>
+  <text x="130" y="300" class="txt">mic, camera, speaker</text>
+
+  <rect x="110" y="350" width="360" height="110" class="inner"/>
+  <text x="145" y="420" class="h2">Agora Web SDK</text>
+
+  <rect x="120" y="560" width="300" height="120" class="small"/>
+  <text x="150" y="635" class="h2">Local tools</text>
+
+  <rect x="120" y="770" width="360" height="120" class="small"/>
+  <text x="150" y="845" class="h2">head movement</text>
+
+  <!-- SDK to local tools -->
+  <path d="M290 472 L290 548" class="line2"/>
+  <path d="M290 692 L290 758" class="line2"/>
+  <text x="320" y="514" class="cap">stream message</text>
+
+  <!-- Middle: SD-RTN (cloud shape) -->
+  <path d="M910 548
+           C900 505, 930 475, 970 482
+           C988 440, 1058 428, 1098 472
+           C1132 458, 1168 476, 1172 512
+           C1188 522, 1188 558, 1158 566
+           C1135 592, 955 596, 925 574
+           C902 574, 892 562, 910 548 Z"
+        fill="#60a5fa" stroke="#2563eb" stroke-width="3"/>
+  <text x="956" y="532" class="h2" fill="#ffffff">Agora SD-RTN</text>
+
+  <!-- Right: ConvoAI -->
+  <rect x="1480" y="200" width="340" height="730" class="box"/>
+  <text x="1515" y="305" class="h1">Agora ConvoAI</text>
+
+  <rect x="1515" y="420" width="270" height="360" class="inner"/>
+  <text x="1595" y="495" class="h2">ASR</text>
+  <path d="M1645 520 L1645 570" class="line2"/>
+  <text x="1600" y="625" class="h2">LLM</text>
+  <path d="M1645 650 L1645 700" class="line2"/>
+  <text x="1611" y="755" class="h2">TTS</text>
+
+  <!-- Left <-> middle -->
+  <path d="M540 500 L900 500" class="line"/>
+  <text x="675" y="470" class="cap">Audio, Video</text>
+
+  <path d="M900 560 L540 560" class="line"/>
+  <text x="625" y="600" class="cap">Audio, Video, Datastream</text>
+
+  <!-- Middle <-> right -->
+  <path d="M1160 500 L1480 500" class="line"/>
+  <text x="1205" y="470" class="cap">Audio, Video</text>
+
+  <path d="M1480 560 L1160 560" class="line"/>
+  <text x="1165" y="600" class="cap">Audio, Video, Datastream</text>
+</svg>
