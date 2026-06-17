@@ -1,5 +1,6 @@
 {
-  "name": "reachy_conversation",
+  "name": "reachymini",
+  "preset": "deepgram_nova_2,openai_gpt_4o_mini,minimax_speech_2_8_turbo",
   "properties": {
     "channel": "reachy_conversation",
     "agent_rtc_uid": "1000",
@@ -25,54 +26,28 @@
       "data_channel": "datastream"
     },
     "llm": {
-      "url": "https://workflow.amazingchat.ai/api/audio/chat",
-      "api_key": "YOUR_LLM_PROVIDER_API_KEY",
+       "input_modalities": [
+        "text"
+            ],
+      "output_modalities": [
+        "text",
+        "audio"
+      ],
       "system_messages": [
         {
           "role": "system",
           "content": "{{prompt.txt}}"
         }
       ],
-      "max_history": 50,
       "greeting_message": "I’m a voice-native embodied AI robot powered by Agora, designed for real-time, human-like interaction. With Agora’s ultra-low-latency voice processing, full-duplex conversation, and intelligent interruption handling, I can listen, think, watch and respond naturally—just like a human.",
-      "input_modalities": [
-        "text"
-      ],
-      "output_modalities": [
-        "text",
-        "audio"
-      ],
-      "params": {
-        "model": "GPT-4o",
-        "extendData": {},
-        "agentId": "a2a284c3-6ed9-4bea-9cd7-078b015f179a",
-        "sampleRate": 32000,
-        "response_mode": "streaming",
-        "conversation_id": "${conversationName}",
-        "user": "${userId}"
-      }
-    },
-    "asr": {
-      "language": "auto",
-      "vendor": "soniox",
-      "params": {
-        "api_key": "YOUR_ASR_PROVIDER_API_KEY",
-        "enable_language_identification": true,
-        "model": "stt-rt-v3",
-        "language_hints": [
-          "en"
-        ]
-      }
+      "failure_message": "Please hold on a second."
     },
     "tts": {
-      "vendor": "null",
-      "enable": false,
       "params": {
-        "sample_rate": 32000
+         "voice_setting": {
+        "voice_id": "male-qn-qingse"
+         }
       }
-    },
-    "skip_patterns": [
-      4
-    ]
+    }
   }
 }

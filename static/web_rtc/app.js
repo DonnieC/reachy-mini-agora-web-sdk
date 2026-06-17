@@ -1,5 +1,10 @@
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
+const enableAudioBtn = document.getElementById("enable-audio");
+const agentNameEl = document.getElementById("agent-name");
+const configuredAgentIdEl = document.getElementById("configured-agent-id");
+const agentRtcUidEl = document.getElementById("agent-rtc-uid");
+const runtimeAgentIdEl = document.getElementById("runtime-agent-id");
 
 let client = null;
 let localAudioTrack = null;
@@ -12,6 +17,7 @@ let remoteAnalyserContext = null;
 let remoteAudioSource = null;
 let remoteScriptProcessor = null;
 let remoteMuteGain = null;
+let remoteAudioTrack = null;
 let remotePlaybackVolume = 100;
 let remoteAudioSampleRate = 24000;
 let resampleCarry = new Float32Array(0);
@@ -33,6 +39,17 @@ function log(message, extra = null) {
 function setStatus(text) {
   statusEl.textContent = text;
   log(text);
+}
+
+function setText(el, text, fallback = "-") {
+  el.textContent = text || fallback;
+}
+
+function renderSessionMetadata(data) {
+  setText(agentNameEl, data.agentName);
+  setText(configuredAgentIdEl, data.configuredAgentId, "Not set");
+  setText(agentRtcUidEl, data.agentRtcUid);
+  setText(runtimeAgentIdEl, null, "Not started");
 }
 
 function decodeStreamMessage(data) {
@@ -231,6 +248,29 @@ async function postDatastreamMessage(payload) {
   }
 }
 
+async function playRemoteAudio() {
+  if (!remoteAudioTrack) {
+    log("No remote audio track is available yet");
+    return;
+  }
+  try {
+    if (remoteAnalyserContext?.state === "suspended") {
+      await remoteAnalyserContext.resume();
+    }
+    if (remoteAudioTrack.setVolume) {
+      remoteAudioTrack.setVolume(remotePlaybackVolume);
+    }
+    if (remoteAudioTrack.setPlaybackDevice && selectedSpeaker?.deviceId) {
+      await remoteAudioTrack.setPlaybackDevice(selectedSpeaker.deviceId);
+      log("Remote audio playback device set", { speaker: selectedSpeaker.label });
+    }
+    remoteAudioTrack.play();
+    log("Remote audio playback enabled");
+  } catch (err) {
+    log(`Remote audio playback failed: ${err.message}`);
+  }
+}
+
 function stopRemoteAudioAnalysis() {
   if (remoteScriptProcessor) {
     try {
@@ -352,6 +392,7 @@ async function join() {
     return;
   }
   session = await fetchSession();
+  renderSessionMetadata(session);
   remotePlaybackVolume = Math.round((session.playbackVolume ?? 1.0) * 100);
   remotePlaybackVolume = Math.min(Math.max(remotePlaybackVolume, 0), 100);
   setStatus("Connecting...");
@@ -393,6 +434,7 @@ async function join() {
     await client.subscribe(user, mediaType);
     log(`Subscribed to remote ${mediaType}`, { uid: user.uid });
     if (mediaType === "audio") {
+      remoteAudioTrack = user.audioTrack || null;
       if (user.audioTrack?.setVolume) {
         user.audioTrack.setVolume(remotePlaybackVolume);
       }
@@ -400,7 +442,12 @@ async function join() {
         await user.audioTrack.setPlaybackDevice(selectedSpeaker.deviceId);
       }
       startRemoteAudioAnalysis(user.audioTrack);
-      user.audioTrack.play();
+      try {
+        user.audioTrack.play();
+        log("Remote audio autoplay attempted");
+      } catch (err) {
+        log(`Remote audio autoplay blocked: ${err.message}`);
+      }
     }
     if (mediaType === "video") {
       log("Remote video subscribed but hidden from UI", { uid: user.uid });
@@ -410,6 +457,7 @@ async function join() {
   client.on("user-unpublished", (user, mediaType) => {
     log(`Remote ${mediaType} unpublished`, { uid: user.uid });
     if (mediaType === "audio") {
+      remoteAudioTrack = null;
       stopRemoteAudioAnalysis();
     }
   });
@@ -417,7 +465,8 @@ async function join() {
   await prepareDevices();
   await client.join(session.appId, session.channel, session.token || null, session.uid || null);
   postSessionState(true);
-  await postStartAgent();
+  const agentStart = await postStartAgent();
+  setText(runtimeAgentIdEl, agentStart.runtimeAgentId, agentStart.reason || "Started");
   await client.publish([localAudioTrack, localVideoTrack]);
   setStatus(`Joined channel ${session.channel} as uid ${session.uid}`);
 }
@@ -448,11 +497,17 @@ async function leave() {
     client = null;
   }
   stopRemoteAudioAnalysis();
+  remoteAudioTrack = null;
+  setText(runtimeAgentIdEl, null, "Not started");
   setStatus("Left channel");
   leaveInProgress = false;
 }
 
 setStatus("Ready");
+
+enableAudioBtn.addEventListener("click", () => {
+  playRemoteAudio();
+});
 
 async function checkBackendHealth() {
   try {

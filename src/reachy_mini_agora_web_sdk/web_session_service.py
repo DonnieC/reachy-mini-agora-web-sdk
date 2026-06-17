@@ -70,6 +70,23 @@ class WebSessionService:
         except Exception:
             return 0
 
+    def _resolve_agent_metadata(self, agent_cfg: Path) -> dict[str, str]:
+        try:
+            payload = json.loads(agent_cfg.read_text(encoding="utf-8"))
+            if not isinstance(payload, dict):
+                return {}
+            props = payload.get("properties", {})
+            llm = props.get("llm", {}) if isinstance(props, dict) else {}
+            params = llm.get("params", {}) if isinstance(llm, dict) else {}
+            return {
+                "agentName": str(payload.get("name", "") or ""),
+                "preset": str(payload.get("preset", "") or ""),
+                "agentRtcUid": str(props.get("agent_rtc_uid", "") or "") if isinstance(props, dict) else "",
+                "configuredAgentId": str(params.get("agentId", "") or ""),
+            }
+        except Exception:
+            return {}
+
     def get_session_payload(self) -> dict[str, Any]:
         app_id = str(os.getenv("AGORA_APP_ID", "")).strip()
         if not app_id:
@@ -111,6 +128,7 @@ class WebSessionService:
             "strictReachyDevices": strict_reachy_devices,
             "deviceKeywords": device_keywords,
             "playbackVolume": playback_volume,
+            **self._resolve_agent_metadata(self._resolve_agent_config_path()),
         }
         self._last_session = payload
         return payload
@@ -119,7 +137,13 @@ class WebSessionService:
         """Start agent after web client has joined RTC channel."""
         with self._agent_start_lock:
             if self._agent_started:
-                return {"ok": True, "started": False, "reason": "already_running"}
+                runtime_agent_id = self._agent_manager.agent_id if self._agent_manager is not None else ""
+                return {
+                    "ok": True,
+                    "started": False,
+                    "reason": "already_running",
+                    "runtimeAgentId": runtime_agent_id or "",
+                }
 
             session = self._last_session or self.get_session_payload()
             app_id = str(session.get("appId", "")).strip()
@@ -150,7 +174,7 @@ class WebSessionService:
             if self._agent_started:
                 self._agent_manager = manager
                 logger.info("Agent start succeeded (triggered after web join).")
-                return {"ok": True, "started": True}
+                return {"ok": True, "started": True, "runtimeAgentId": manager.agent_id or ""}
             return {"ok": False, "started": False, "error": "agent start failed"}
 
     def shutdown(self) -> None:

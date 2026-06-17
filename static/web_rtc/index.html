@@ -11,6 +11,27 @@
   <main class="container">
     <h1>Reachy Mini Agora WebRTC</h1>
     <p id="status">Initializing...</p>
+    <div class="controls">
+      <button id="enable-audio" type="button">Enable audio</button>
+    </div>
+    <dl class="meta">
+      <div>
+        <dt>Agent</dt>
+        <dd id="agent-name">-</dd>
+      </div>
+      <div>
+        <dt>Configured agentId</dt>
+        <dd id="configured-agent-id">-</dd>
+      </div>
+      <div>
+        <dt>Agent RTC UID</dt>
+        <dd id="agent-rtc-uid">-</dd>
+      </div>
+      <div>
+        <dt>Runtime agentId</dt>
+        <dd id="runtime-agent-id">Not started</dd>
+      </div>
+    </dl>
     <div class="grid">
       <section>
         <h2>Reachy Mini Camera</h2>
@@ -19,6 +40,6 @@
     </div>
     <pre id="log"></pre>
   </main>
-  <script type="module" src="/static/app.js?v=20260309-3"></script>
+  <script type="module" src="/static/app.js?v=20260618-audio-unlock"></script>
 </body>
 </html>
