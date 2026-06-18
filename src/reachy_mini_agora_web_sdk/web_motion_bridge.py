@@ -162,27 +162,26 @@ class WebSpeechMotionBridge:
     def update_session_state(self, active: bool) -> None:
         """Enable motion only when frontend confirms RTC session is active."""
         active = bool(active)
-        if active and not self._running:
+        if not active:
+            if self._running:
+                self.stop()
+            else:
+                with self._gate_lock:
+                    self._session_active = False
+            return
+
+        if not self._running:
             self.start()
         now = time.monotonic()
         with self._gate_lock:
-            self._session_active = active
-            if active:
-                self._session_activated_ts = now
-                self._startup_energy_mode = True
-                self._state_seen = False
-                self._assistant_speaking = False
-                self._conversation_state = "idle"
+            self._session_active = True
+            self._session_activated_ts = now
+            self._startup_energy_mode = True
+            self._state_seen = False
+            self._assistant_speaking = False
+            self._conversation_state = "idle"
         if self._movement_manager is not None:
-            self._movement_manager.set_listening(not active)
-        if not active:
-            if self._movement_manager is not None:
-                self._movement_manager.set_speech_offsets((0.0, 0.0, 0.0, 0.0, 0.0, 0.0))
-                self._movement_manager.set_music_offsets(((0.0, 0.0, 0.0, 0.0, 0.0, 0.0), (0.0, 0.0), 0.0))
-            if self._head_wobbler is not None:
-                self._head_wobbler.reset()
-            if self._music_groove is not None:
-                self._music_groove.reset()
+            self._movement_manager.set_listening(False)
 
     def feed_audio_chunk(self, pcm_b64: str, level: float, sample_rate: int) -> None:
         """Feed PCM chunk (base64 int16) to HeadWobbler for energy-based motion."""

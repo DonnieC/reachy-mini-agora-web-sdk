@@ -493,7 +493,6 @@ async function join() {
   await client.join(session.appId, session.channel, session.token || null, session.uid || null);
   postSessionState(true);
   await client.publish([localAudioTrack, localVideoTrack]);
-  setAgentRunning(false);
   setStatus(`Joined channel ${session.channel} as uid ${session.uid}`);
 }
 
@@ -502,11 +501,7 @@ async function leave() {
     return;
   }
   leaveInProgress = true;
-  if (heartbeatTimer) {
-    clearInterval(heartbeatTimer);
-    heartbeatTimer = null;
-  }
-  postSessionState(false);
+  await postSessionState(false);
   if (localAudioTrack) {
     localAudioTrack.stop();
     localAudioTrack.close();
@@ -536,12 +531,11 @@ enableAudioBtn.addEventListener("click", () => {
 });
 
 startAgentBtn.addEventListener("click", async () => {
-  if (!client) {
-    log("Join the RTC channel before starting ConvoAI");
-    return;
-  }
   startAgentBtn.disabled = true;
   try {
+    if (!client) {
+      await join();
+    }
     const result = await postStartAgent();
     session = await fetchSession();
     renderSessionMetadata(session);
@@ -549,6 +543,9 @@ startAgentBtn.addEventListener("click", async () => {
     setAgentRunning(true);
     log("ConvoAI started with the latest .env and JSON configuration");
   } catch (err) {
+    if (client) {
+      await leave();
+    }
     setAgentRunning(false);
     log(`ConvoAI start failed: ${err.message}`);
   }
@@ -556,14 +553,24 @@ startAgentBtn.addEventListener("click", async () => {
 
 stopAgentBtn.addEventListener("click", async () => {
   stopAgentBtn.disabled = true;
+  let result = null;
   try {
-    const result = await postStopAgent();
+    result = await postStopAgent();
+  } catch (err) {
+    log(`ConvoAI stop failed: ${err.message}`);
+  }
+  try {
+    await leave();
     setText(runtimeAgentIdEl, null, "Not started");
     setAgentRunning(false);
-    log(result.stopped ? "ConvoAI stopped" : "ConvoAI was not running");
+    if (result) {
+      log(result.stopped ? "ConvoAI stopped and RTC left" : "RTC left; ConvoAI was not running");
+    } else {
+      log("RTC left after ConvoAI stop error");
+    }
   } catch (err) {
     setAgentRunning(true);
-    log(`ConvoAI stop failed: ${err.message}`);
+    log(`RTC leave failed: ${err.message}`);
   }
 });
 
@@ -582,15 +589,11 @@ async function checkBackendHealth() {
 }
 
 window.addEventListener("load", async () => {
-  try {
-    await join();
-    heartbeatTimer = setInterval(() => {
-      checkBackendHealth();
-    }, 1500);
-  } catch (err) {
-    setStatus(`Auto-join failed: ${err.message}`);
-    console.error(err);
-  }
+  setAgentRunning(false);
+  setStatus("Ready. Press Start ConvoAI to join RTC.");
+  heartbeatTimer = setInterval(() => {
+    checkBackendHealth();
+  }, 1500);
 });
 
 window.addEventListener("beforeunload", () => {

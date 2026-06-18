@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from reachy_mini_agora_web_sdk.agent_config import resolve_agent_config
 from reachy_mini_agora_web_sdk.agent_manager import AgentManager
@@ -82,6 +82,40 @@ class AgentConfigTests(unittest.TestCase):
 
         self.assertIsNone(manager.agent_config)
         self.assertIn("AGORA_TTS_KEY", "\n".join(logs.output))
+
+    def test_stop_running_agents_stops_every_remote_agent(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "agent.json"
+            config_path.write_text("{}", encoding="utf-8")
+            manager = AgentManager("app", "api", "secret", str(config_path))
+            manager._query_running_agent_ids = Mock(return_value=["agent-1", "agent-2"])  # type: ignore[method-assign]
+            manager.stop_agent_by_id = Mock(return_value=True)  # type: ignore[method-assign]
+
+            stopped = manager.stop_running_agents("channel-a")
+
+        self.assertTrue(stopped)
+        self.assertEqual(
+            manager.stop_agent_by_id.call_args_list,
+            [unittest.mock.call("agent-1"), unittest.mock.call("agent-2")],
+        )
+
+    def test_running_agent_query_filters_by_channel(self) -> None:
+        response = Mock(status_code=200)
+        response.json.return_value = {
+            "agents": [
+                {"agent_id": "same", "status": "running", "channel": "channel-a"},
+                {"agent_id": "other", "status": "running", "channel": "channel-b"},
+                {"agent_id": "unknown", "status": "running"},
+            ]
+        }
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "agent.json"
+            config_path.write_text("{}", encoding="utf-8")
+            manager = AgentManager("app", "api", "secret", str(config_path))
+            with patch("reachy_mini_agora_web_sdk.agent_manager.requests.get", return_value=response):
+                agent_ids = manager._query_running_agent_ids({}, channel_name="channel-a")
+
+        self.assertEqual(agent_ids, ["same"])
 
 
 if __name__ == "__main__":

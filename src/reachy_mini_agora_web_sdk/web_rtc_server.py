@@ -87,6 +87,7 @@ def create_web_rtc_app() -> FastAPI:
 
     @app.post("/api/motion/session")
     def motion_session(payload: SessionStatePayload) -> dict[str, Any]:
+        logger.info("Browser RTC session active=%s", payload.active)
         _speech_motion_bridge.update_session_state(payload.active)
         return {"ok": True, "enabled": _speech_motion_bridge.enabled}
 

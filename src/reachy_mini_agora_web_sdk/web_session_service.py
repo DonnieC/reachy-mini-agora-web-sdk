@@ -149,14 +149,12 @@ class WebSessionService:
     def start_agent(self) -> dict[str, Any]:
         """Reload configuration and start the agent."""
         with self._agent_start_lock:
-            if self._agent_started:
-                runtime_agent_id = self._agent_manager.agent_id if self._agent_manager is not None else ""
-                return {
-                    "ok": True,
-                    "started": False,
-                    "reason": "already_running",
-                    "runtimeAgentId": runtime_agent_id or "",
-                }
+            if self._agent_manager is not None and self._agent_manager.is_agent_running():
+                logger.info("Stopping current local agent before fresh start...")
+                if not self._agent_manager.stop_agent():
+                    return {"ok": False, "started": False, "error": "existing agent stop failed"}
+            self._agent_started = False
+            self._agent_manager = None
 
             self._reload_environment()
             session = self.get_session_payload()
@@ -179,6 +177,8 @@ class WebSessionService:
                 api_secret=api_secret,
                 config_file=str(agent_cfg),
             )
+            if not manager.stop_running_agents(channel_name):
+                return {"ok": False, "started": False, "error": "unable to stop running agents"}
             started = manager.start_agent_from_config(
                 channel_name=channel_name,
                 user_uid=uid,

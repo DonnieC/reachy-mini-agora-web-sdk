@@ -118,9 +118,9 @@ python -m reachy_mini_agora_web_sdk.main --web-rtc-server
 ```
 
 5. Open `http://localhost:8780` in browser
-- The page automatically joins the RTC channel.
-- Click **Start ConvoAI** to load the latest `.env` and selected agent JSON and start the agent.
-- Click **Stop ConvoAI** to stop only the agent. The web server and Reachy daemon remain running.
+- Opening the page does not join the RTC channel.
+- Click **Start ConvoAI** to join RTC, load the latest `.env` and selected agent JSON, and start the agent.
+- Click **Stop ConvoAI** to stop the agent and leave RTC. The web server and Reachy daemon remain running.
 - After editing `.env`, `prompt.txt`, or an agent JSON file, stop and start ConvoAI to apply the changes without restarting either server.
 
 Alternative startup path:

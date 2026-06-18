@@ -380,7 +380,9 @@ class AgentManager:
         """Handle 409 conflict by stopping current running agent and retrying start."""
         try:
             # Query running agent(s)
-            running_agent_id = conflict_agent_id or self._query_running_agent_id(headers)
+            props = payload.get("properties", {})
+            channel_name = str(props.get("channel", "")) if isinstance(props, dict) else ""
+            running_agent_id = conflict_agent_id or self._query_running_agent_id(headers, channel_name)
             if running_agent_id:
                 self.logger.info(
                     "Found conflicting/running agent: %s. Stopping it first...",
@@ -453,8 +455,17 @@ class AgentManager:
             return None
         return None
 
-    def _query_running_agent_id(self, headers: dict[str, str]) -> Optional[str]:
+    def _query_running_agent_id(
+        self, headers: dict[str, str], channel_name: str = ""
+    ) -> Optional[str]:
         """Query conversational AI API for running agent in current project."""
+        agent_ids = self._query_running_agent_ids(headers, channel_name)
+        return agent_ids[0] if agent_ids else None
+
+    def _query_running_agent_ids(
+        self, headers: dict[str, str], channel_name: str = ""
+    ) -> Optional[list[str]]:
+        """Query all running conversational AI agents in the current project."""
         try:
             url = f"{self.base_url}/projects/{self.app_id}/agents"
             response = requests.get(url, headers=headers, timeout=10)
@@ -477,25 +488,47 @@ class AgentManager:
                 elif isinstance(data.get("items"), list):
                     candidates = data.get("items", [])
 
+            running_ids: list[str] = []
+            terminal_statuses = {"stopped", "failed", "completed", "terminated"}
             for item in candidates:
                 if not isinstance(item, dict):
                     continue
                 status = str(item.get("status", "")).lower()
-                if status in {"running", "started", "active"}:
-                    return item.get("agent_id") or item.get("agentId")
-
-            # Fallback: if list exists but no clear status, take first with an id.
-            for item in candidates:
-                if not isinstance(item, dict):
-                    continue
                 candidate_id = item.get("agent_id") or item.get("agentId")
-                if candidate_id:
-                    return candidate_id
+                item_props = item.get("properties", {})
+                item_channel = item.get("channel") or item.get("channel_name")
+                if not item_channel and isinstance(item_props, dict):
+                    item_channel = item_props.get("channel")
+                if channel_name and str(item_channel or "") != channel_name:
+                    continue
+                if candidate_id and status not in terminal_statuses:
+                    running_ids.append(str(candidate_id))
 
-            return None
+            return running_ids
         except Exception as e:
             self.logger.warning(f"Query running agent failed: {e}")
             return None
+
+    def stop_running_agents(self, channel_name: str) -> bool:
+        """Stop running agents in one RTC channel before a fresh start."""
+        headers = {
+            "Authorization": self._get_auth_header(),
+            "Content-Type": "application/json",
+        }
+        agent_ids = self._query_running_agent_ids(headers, channel_name)
+        if agent_ids is None:
+            self.logger.error("Unable to verify running agents before start")
+            return False
+        if not agent_ids:
+            self.logger.info("No running ConvoAI agents found in channel %s", channel_name)
+            return True
+
+        self.logger.info(
+            "Stopping %s running ConvoAI agent(s) in channel %s before start",
+            len(agent_ids),
+            channel_name,
+        )
+        return all(self.stop_agent_by_id(agent_id) for agent_id in agent_ids)
 
     def stop_agent_by_id(self, agent_id: str) -> bool:
         """Stop a specific agent by id."""
