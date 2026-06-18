@@ -12,12 +12,22 @@
     <h1>Reachy Mini Agora WebRTC</h1>
     <p id="status">Initializing...</p>
     <div class="controls">
+      <button id="start-agent" type="button">Start ConvoAI</button>
+      <button id="stop-agent" type="button" disabled>Stop ConvoAI</button>
       <button id="enable-audio" type="button">Enable audio</button>
     </div>
     <dl class="meta">
       <div>
         <dt>Agent</dt>
         <dd id="agent-name">-</dd>
+      </div>
+      <div>
+        <dt>Config mode</dt>
+        <dd id="agent-config-mode">-</dd>
+      </div>
+      <div>
+        <dt>Config file</dt>
+        <dd id="agent-config-file">-</dd>
       </div>
       <div>
         <dt>Configured agentId</dt>
@@ -40,6 +50,6 @@
     </div>
     <pre id="log"></pre>
   </main>
-  <script type="module" src="/static/app.js?v=20260618-audio-unlock"></script>
+  <script type="module" src="/static/app.js?v=20260618-agent-controls"></script>
 </body>
 </html>

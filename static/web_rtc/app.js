@@ -1,7 +1,11 @@
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
+const startAgentBtn = document.getElementById("start-agent");
+const stopAgentBtn = document.getElementById("stop-agent");
 const enableAudioBtn = document.getElementById("enable-audio");
 const agentNameEl = document.getElementById("agent-name");
+const agentConfigModeEl = document.getElementById("agent-config-mode");
+const agentConfigFileEl = document.getElementById("agent-config-file");
 const configuredAgentIdEl = document.getElementById("configured-agent-id");
 const agentRtcUidEl = document.getElementById("agent-rtc-uid");
 const runtimeAgentIdEl = document.getElementById("runtime-agent-id");
@@ -45,8 +49,15 @@ function setText(el, text, fallback = "-") {
   el.textContent = text || fallback;
 }
 
+function setAgentRunning(running) {
+  startAgentBtn.disabled = running;
+  stopAgentBtn.disabled = !running;
+}
+
 function renderSessionMetadata(data) {
   setText(agentNameEl, data.agentName);
+  setText(agentConfigModeEl, data.agentConfigMode);
+  setText(agentConfigFileEl, data.agentConfigFile);
   setText(configuredAgentIdEl, data.configuredAgentId, "Not set");
   setText(agentRtcUidEl, data.agentRtcUid);
   setText(runtimeAgentIdEl, null, "Not started");
@@ -146,6 +157,22 @@ async function postStartAgent() {
   const data = await res.json();
   if (!data.ok) {
     throw new Error(data.error || "Failed to start agent");
+  }
+  return data;
+}
+
+async function postStopAgent() {
+  const res = await fetch("/api/agora/agent/stop", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+  });
+  if (!res.ok) {
+    const text = await res.text();
+    throw new Error(`Failed to stop agent: ${res.status} ${text}`);
+  }
+  const data = await res.json();
+  if (!data.ok) {
+    throw new Error(data.error || "Failed to stop agent");
   }
   return data;
 }
@@ -465,9 +492,8 @@ async function join() {
   await prepareDevices();
   await client.join(session.appId, session.channel, session.token || null, session.uid || null);
   postSessionState(true);
-  const agentStart = await postStartAgent();
-  setText(runtimeAgentIdEl, agentStart.runtimeAgentId, agentStart.reason || "Started");
   await client.publish([localAudioTrack, localVideoTrack]);
+  setAgentRunning(false);
   setStatus(`Joined channel ${session.channel} as uid ${session.uid}`);
 }
 
@@ -507,6 +533,38 @@ setStatus("Ready");
 
 enableAudioBtn.addEventListener("click", () => {
   playRemoteAudio();
+});
+
+startAgentBtn.addEventListener("click", async () => {
+  if (!client) {
+    log("Join the RTC channel before starting ConvoAI");
+    return;
+  }
+  startAgentBtn.disabled = true;
+  try {
+    const result = await postStartAgent();
+    session = await fetchSession();
+    renderSessionMetadata(session);
+    setText(runtimeAgentIdEl, result.runtimeAgentId, result.reason || "Started");
+    setAgentRunning(true);
+    log("ConvoAI started with the latest .env and JSON configuration");
+  } catch (err) {
+    setAgentRunning(false);
+    log(`ConvoAI start failed: ${err.message}`);
+  }
+});
+
+stopAgentBtn.addEventListener("click", async () => {
+  stopAgentBtn.disabled = true;
+  try {
+    const result = await postStopAgent();
+    setText(runtimeAgentIdEl, null, "Not started");
+    setAgentRunning(false);
+    log(result.stopped ? "ConvoAI stopped" : "ConvoAI was not running");
+  } catch (err) {
+    setAgentRunning(true);
+    log(`ConvoAI stop failed: ${err.message}`);
+  }
 });
 
 async function checkBackendHealth() {

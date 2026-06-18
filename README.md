@@ -14,7 +14,8 @@ This project is a **Reachy Mini + Agora Conversational AI** conversation app, an
 ```text
 reachy-mini-agora-web-sdk/
 ├── .env
-├── agent_config.json
+├── agent_config_one_key.json
+├── agent_config_image.json
 ├── prompt.txt
 ├── README_CN.md / README.md
 ├── src/reachy_mini_agora_web_sdk/
@@ -39,13 +40,23 @@ reachy-mini-agora-web-sdk/
 - `AGORA_APP_CERTIFICATE` (if set, backend signs RTC token)
 - `AGORA_CHANNEL_NAME` (default: `reachy_conversation`)
 - `AGORA_Reachy_mini_USER_ID` (required Web join UID)
+- `AGORA_AGENT_CONFIG_MODE` (`one_key` by default, or `image`)
 
 Valid `.env` path:
 - `.env` in the project root
 - You can start from `.env.example`.
 
-### 4.2 `agent_config.json` setup
-- File path: `agent_config.json` in the project root
+### 4.2 Agent configuration modes
+
+Set one mode in `.env`, then restart the server:
+
+```env
+AGORA_AGENT_CONFIG_MODE=one_key
+```
+
+- `one_key` loads `agent_config_one_key.json`. It uses the Agora preset and supports text input without provider keys.
+- `image` loads `agent_config_image.json`. It supports text and image input and requires `AGORA_LLM_KEY`, `AGORA_ASR_KEY`, and `AGORA_TTS_KEY` in `.env`.
+
 - Content requirement: provide a Start Body JSON that matches Agora ConvoAI `/join` schema.
 - Recommended checks:
   - `properties.agent_rtc_uid` must not conflict with the user UID.
@@ -107,7 +118,10 @@ python -m reachy_mini_agora_web_sdk.main --web-rtc-server
 ```
 
 5. Open `http://localhost:8780` in browser
-- The page auto-joins after loading; no manual click required.
+- The page automatically joins the RTC channel.
+- Click **Start ConvoAI** to load the latest `.env` and selected agent JSON and start the agent.
+- Click **Stop ConvoAI** to stop only the agent. The web server and Reachy daemon remain running.
+- After editing `.env`, `prompt.txt`, or an agent JSON file, stop and start ConvoAI to apply the changes without restarting either server.
 
 Alternative startup path:
 - If the app has already been installed with `pip install -e .`, you can also open `http://localhost:8000`, find `reachy_mini_agora_web_sdk` in the Applications list, and turn it on from the Reachy Mini dashboard.

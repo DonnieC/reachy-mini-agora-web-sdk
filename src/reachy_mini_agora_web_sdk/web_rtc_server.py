@@ -73,6 +73,10 @@ def create_web_rtc_app() -> FastAPI:
     def start_agora_agent() -> dict[str, Any]:
         return _session_service.start_agent()
 
+    @app.post("/api/agora/agent/stop")
+    def stop_agora_agent() -> dict[str, Any]:
+        return _session_service.stop_agent()
+
     @app.get("/")
     def index() -> FileResponse:
         return FileResponse(str(static_root / "index.html"))

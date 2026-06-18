@@ -7,12 +7,17 @@ import logging
 import base64
 import copy
 import json
+import os
 import time
 import re
 from typing import Optional, Any
 from pathlib import Path
 
 import requests
+
+
+class AgentConfigError(ValueError):
+    """Raised when an agent configuration cannot be rendered safely."""
 
 
 class AgentManager:
@@ -68,14 +73,21 @@ class AgentManager:
 
             # Render placeholder templates like "{{prompt.txt}}".
             self._render_prompt_placeholders()
+            self._render_environment_placeholders()
 
             self.logger.info("Agent config loaded successfully")
             return True
 
         except json.JSONDecodeError as e:
+            self.agent_config = None
             self.logger.error(f"Invalid JSON in config file: {e}")
             return False
+        except AgentConfigError as e:
+            self.agent_config = None
+            self.logger.error("Invalid agent config: %s", e)
+            return False
         except Exception as e:
+            self.agent_config = None
             self.logger.error(f"Error loading config: {e}")
             return False
 
@@ -125,6 +137,36 @@ class AgentManager:
                     return replace_in_string(node)
                 if looks_like_prompt_filename(node):
                     return resolve_placeholder(node)
+            return node
+
+        self.agent_config = walk(self.agent_config)
+
+    def _render_environment_placeholders(self) -> None:
+        """Replace ${NAME} placeholders with non-empty environment values."""
+        if not isinstance(self.agent_config, dict):
+            return
+
+        # Uppercase placeholders are environment variables. Runtime template
+        # values such as ${conversationName} must remain for the provider.
+        pattern = re.compile(r"\$\{([A-Z][A-Z0-9_]*)\}")
+
+        def replace(value: str) -> str:
+            def repl(match: re.Match[str]) -> str:
+                name = match.group(1)
+                rendered = os.getenv(name, "")
+                if not rendered:
+                    raise AgentConfigError(f"Missing required environment variable: {name}")
+                return rendered
+
+            return pattern.sub(repl, value)
+
+        def walk(node: Any) -> Any:
+            if isinstance(node, dict):
+                return {key: walk(value) for key, value in node.items()}
+            if isinstance(node, list):
+                return [walk(value) for value in node]
+            if isinstance(node, str):
+                return replace(node)
             return node
 
         self.agent_config = walk(self.agent_config)
@@ -521,19 +563,19 @@ class AgentManager:
         Returns:
             Sanitized payload
         """
-        safe = copy.deepcopy(payload)
-        
-        # Mask API keys
-        if "properties" in safe:
-            props = safe["properties"]
-            if "llm" in props and "api_key" in props["llm"]:
-                props["llm"]["api_key"] = "***MASKED***"
-            if "asr" in props and "params" in props["asr"] and "api_key" in props["asr"]["params"]:
-                props["asr"]["params"]["api_key"] = "***MASKED***"
-            if "tts" in props and "params" in props["tts"] and "key" in props["tts"]["params"]:
-                props["tts"]["params"]["key"] = "***MASKED***"
-        
-        return safe
+        secret_keys = {"api_key", "api_secret", "authorization", "key", "token"}
+
+        def walk(node: Any) -> Any:
+            if isinstance(node, dict):
+                return {
+                    key: "***MASKED***" if key.lower() in secret_keys else walk(value)
+                    for key, value in node.items()
+                }
+            if isinstance(node, list):
+                return [walk(value) for value in node]
+            return node
+
+        return walk(copy.deepcopy(payload))
 
     def _log_start_payloads(self, raw_payload: dict[str, Any], normalized_payload: dict[str, Any]) -> None:
         """Log sanitized payloads used for start request debugging."""

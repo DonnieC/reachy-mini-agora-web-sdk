@@ -1,0 +1,53 @@
+{
+  "name": "reachymini",
+  "preset": "deepgram_nova_2,openai_gpt_4o_mini,minimax_speech_2_8_turbo",
+  "properties": {
+    "channel": "reachy_conversation",
+    "agent_rtc_uid": "1000",
+    "remote_rtc_uids": [
+      "12345"
+    ],
+    "enable_string_uid": false,
+    "idle_timeout": 120,
+    "advanced_features": {
+      "enable_aivad": false,
+      "enable_bhvs": true,
+      "enable_tools": true
+    },
+    "parameters": {
+      "output_audio_codec": "G722",
+      "agent_rtc_sdk_params": "{\"che.audio.acm_ptime\": 20}",
+      "enable_dump": true,
+      "transcript": {
+        "enable": false,
+        "redundant": false,
+        "enable_words": false
+      },
+      "data_channel": "datastream"
+    },
+    "llm": {
+      "input_modalities": [
+        "text"
+      ],
+      "output_modalities": [
+        "text",
+        "audio"
+      ],
+      "system_messages": [
+        {
+          "role": "system",
+          "content": "{{prompt.txt}}"
+        }
+      ],
+      "greeting_message": "I’m a voice-native embodied AI robot powered by Agora, designed for real-time, human-like interaction. With Agora’s ultra-low-latency voice processing, full-duplex conversation, and intelligent interruption handling, I can listen, think, watch and respond naturally—just like a human.",
+      "failure_message": "Please hold on a second."
+    },
+    "tts": {
+      "params": {
+        "voice_setting": {
+          "voice_id": "male-qn-qingse"
+        }
+      }
+    }
+  }
+}
