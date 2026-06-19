@@ -12,9 +12,13 @@ from pathlib import Path
 import uvicorn
 from fastapi import FastAPI
 from pydantic import Field, BaseModel, ConfigDict
-from fastapi.responses import FileResponse
+from fastapi.responses import Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from reachy_mini_agora_web_sdk.luma_client import LumaClient
+from reachy_mini_agora_web_sdk.checkin_export import build_checkins_workbook
+from reachy_mini_agora_web_sdk.checkin_service import CheckinService
+from reachy_mini_agora_web_sdk.checkin_store import CheckinStore, StoredCheckin
 from reachy_mini_agora_web_sdk.web_motion_bridge import (
     AudioChunkPayload,
     SessionStatePayload,
@@ -38,6 +42,12 @@ class DatastreamMessagePayload(BaseModel):
     ts: int | None = None
 
 
+class QrPayload(BaseModel):
+    """Decoded QR value submitted by the browser scanner."""
+
+    qr_value: str
+
+
 _speech_motion_bridge = WebSpeechMotionBridge()
 _datastream_processor = WebDatastreamProcessor(_speech_motion_bridge)
 _session_service = WebSessionService()
@@ -55,10 +65,35 @@ def _set_daemon_motor_mode(mode: str) -> bool:
         return False
 
 
-def create_web_rtc_app() -> FastAPI:
+def _public_record(record: StoredCheckin) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "guestName": record.guest_name,
+        "guestEmail": record.guest_email,
+        "eventId": record.event_id,
+        "checkedInAt": record.checked_in_at,
+        "ticketFingerprint": record.ticket_fingerprint,
+    }
+
+
+def create_web_rtc_app(
+    app_root: Path | None = None,
+    session_service: WebSessionService | None = None,
+    checkin_service: CheckinService | None = None,
+) -> FastAPI:
     """Create FastAPI app that serves static WebRTC UI + Agora session config."""
-    app_root = Path(__file__).resolve().parents[2]
-    static_root = app_root / "static" / "web_rtc"
+    root = app_root or Path(__file__).resolve().parents[2]
+    sessions = session_service or _session_service
+
+    async def announce(text: str) -> bool:
+        return sessions.speak(text)
+
+    checkins = checkin_service or CheckinService(
+        LumaClient(),
+        CheckinStore(root / "data" / "checkins.sqlite3"),
+        announce,
+    )
+    static_root = root / "static" / "web_rtc"
     if not static_root.exists():
         raise FileNotFoundError(f"Static directory not found: {static_root}")
 
@@ -67,15 +102,37 @@ def create_web_rtc_app() -> FastAPI:
 
     @app.get("/api/agora/session")
     def get_agora_session() -> dict[str, Any]:
-        return _session_service.get_session_payload()
+        return sessions.get_session_payload()
 
     @app.post("/api/agora/agent/start")
     def start_agora_agent() -> dict[str, Any]:
-        return _session_service.start_agent()
+        return sessions.start_agent()
 
     @app.post("/api/agora/agent/stop")
     def stop_agora_agent() -> dict[str, Any]:
-        return _session_service.stop_agent()
+        return sessions.stop_agent()
+
+    @app.post("/api/checkins")
+    async def create_checkin(payload: QrPayload) -> dict[str, Any]:
+        result = await checkins.check_in(payload.qr_value)
+        return {
+            "status": result.status,
+            "message": result.message,
+            "record": _public_record(result.record) if result.record else None,
+        }
+
+    @app.get("/api/checkins")
+    def list_checkins() -> dict[str, Any]:
+        return {"checkins": [_public_record(record) for record in checkins.list_checkins(limit=20)]}
+
+    @app.get("/api/checkins/export.xlsx")
+    def export_checkins() -> Response:
+        content = build_checkins_workbook(checkins.list_checkins())
+        return Response(
+            content=content,
+            media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            headers={"Content-Disposition": 'attachment; filename="luma-checkins.xlsx"'},
+        )
 
     @app.get("/")
     def index() -> FileResponse:
@@ -114,7 +171,7 @@ def create_web_rtc_app() -> FastAPI:
 
     @app.on_event("shutdown")
     def on_shutdown() -> None:
-        _session_service.shutdown()
+        sessions.shutdown()
         _speech_motion_bridge.stop()
 
     return app

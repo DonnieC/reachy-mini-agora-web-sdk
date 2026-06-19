@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from reachy_mini_agora_web_sdk.web_session_service import WebSessionService
 
@@ -171,6 +171,24 @@ class WebSessionServiceTests(unittest.TestCase):
         self.assertTrue(result["started"])
         self.assertEqual(result["runtimeAgentId"], "new-agent")
         self.assertEqual(events, ["stop-local", "stop-remote:channel", "start-new"])
+
+    def test_speak_delegates_to_running_agent(self) -> None:
+        manager = Mock()
+        manager.is_agent_running.return_value = True
+        manager.speak.return_value = True
+        service = WebSessionService()
+        service._agent_started = True
+        service._agent_manager = manager
+
+        spoken = service.speak("Welcome")
+
+        self.assertTrue(spoken)
+        manager.speak.assert_called_once_with("Welcome", priority="APPEND", interruptable=False)
+
+    def test_speak_returns_false_without_running_agent(self) -> None:
+        service = WebSessionService()
+
+        self.assertFalse(service.speak("Welcome"))
 
 
 if __name__ == "__main__":

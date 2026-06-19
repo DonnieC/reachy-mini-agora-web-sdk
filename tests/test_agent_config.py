@@ -117,6 +117,40 @@ class AgentConfigTests(unittest.TestCase):
 
         self.assertEqual(agent_ids, ["same"])
 
+    def test_speak_posts_append_message_to_active_agent(self) -> None:
+        response = Mock(status_code=200)
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "agent.json"
+            config_path.write_text("{}", encoding="utf-8")
+            manager = AgentManager("app", "api", "secret", str(config_path))
+            manager.agent_id = "agent-123"
+            with patch("reachy_mini_agora_web_sdk.agent_manager.requests.post", return_value=response) as post:
+                spoken = manager.speak("Welcome, Maya Chen. You're checked in.")
+
+        self.assertTrue(spoken)
+        post.assert_called_once_with(
+            "https://api.agora.io/api/conversational-ai-agent/v2/projects/app/agents/agent-123/speak",
+            headers={"Authorization": manager._get_auth_header(), "Content-Type": "application/json"},
+            json={
+                "text": "Welcome, Maya Chen. You're checked in.",
+                "priority": "APPEND",
+                "interruptable": False,
+            },
+            timeout=10,
+        )
+
+    def test_speak_rejects_invalid_priority_without_request(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            config_path = Path(directory) / "agent.json"
+            config_path.write_text("{}", encoding="utf-8")
+            manager = AgentManager("app", "api", "secret", str(config_path))
+            manager.agent_id = "agent-123"
+            with patch("reachy_mini_agora_web_sdk.agent_manager.requests.post") as post:
+                spoken = manager.speak("Hello", priority="normal")
+
+        self.assertFalse(spoken)
+        post.assert_not_called()
+
 
 if __name__ == "__main__":
     unittest.main()

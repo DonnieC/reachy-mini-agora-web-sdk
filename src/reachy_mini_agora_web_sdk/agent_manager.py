@@ -530,6 +530,41 @@ class AgentManager:
         )
         return all(self.stop_agent_by_id(agent_id) for agent_id in agent_ids)
 
+    def speak(self, text: str, priority: str = "APPEND", interruptable: bool = False) -> bool:
+        """Broadcast exact text through the active agent's configured TTS."""
+        message = str(text).strip()
+        allowed_priorities = {"INTERRUPT", "APPEND", "IGNORE"}
+        if not self.agent_id or not message or priority not in allowed_priorities:
+            return False
+        if len(message.encode("utf-8")) > 512:
+            self.logger.error("Agent speak message exceeds Agora's 512-byte limit")
+            return False
+
+        try:
+            url = f"{self.base_url}/projects/{self.app_id}/agents/{self.agent_id}/speak"
+            headers = {
+                "Authorization": self._get_auth_header(),
+                "Content-Type": "application/json",
+            }
+            response = requests.post(
+                url,
+                headers=headers,
+                json={
+                    "text": message,
+                    "priority": priority,
+                    "interruptable": bool(interruptable),
+                },
+                timeout=10,
+            )
+            if response.status_code in (200, 204):
+                self.logger.info("Agent TTS broadcast accepted")
+                return True
+            self.logger.error("Agent speak failed: status=%s", response.status_code)
+            return False
+        except requests.exceptions.RequestException as error:
+            self.logger.error("Network error broadcasting agent speech: %s", type(error).__name__)
+            return False
+
     def stop_agent_by_id(self, agent_id: str) -> bool:
         """Stop a specific agent by id."""
         if not agent_id:

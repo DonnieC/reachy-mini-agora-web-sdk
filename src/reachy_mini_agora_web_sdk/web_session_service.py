@@ -223,6 +223,14 @@ class WebSessionService:
                 "runtimeAgentId": runtime_agent_id or "",
             }
 
+    def speak(self, text: str) -> bool:
+        """Broadcast text through the currently running agent."""
+        with self._agent_start_lock:
+            manager = self._agent_manager
+            if not self._agent_started or manager is None or not manager.is_agent_running():
+                return False
+            return manager.speak(text, priority="APPEND", interruptable=False)
+
     def shutdown(self) -> None:
         if self._agent_manager is not None and self._agent_manager.is_agent_running():
             logger.info("Stopping agent during web server shutdown...")
