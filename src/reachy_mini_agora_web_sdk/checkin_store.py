@@ -1,12 +1,11 @@
 """SQLite persistence for local Luma check-ins."""
 
 from __future__ import annotations
-
 import json
 import sqlite3
-from dataclasses import dataclass
-from pathlib import Path
 from typing import Any
+from pathlib import Path
+from dataclasses import dataclass
 
 
 @dataclass(frozen=True)
@@ -33,6 +32,7 @@ class CheckinStore:
     """Persist check-ins and enforce ticket idempotency."""
 
     def __init__(self, path: Path) -> None:
+        """Initialize the database at `path`, creating its schema as needed."""
         self.path = Path(path)
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self._initialize()

@@ -9,47 +9,73 @@
 </head>
 <body>
   <main class="container">
-    <h1>Reachy Mini Agora WebRTC</h1>
-    <p id="status">Initializing...</p>
-    <div class="controls">
-      <button id="start-agent" type="button">Start ConvoAI</button>
-      <button id="stop-agent" type="button" disabled>Stop ConvoAI</button>
-      <button id="enable-audio" type="button">Enable audio</button>
-    </div>
-    <dl class="meta">
+    <header class="app-header">
       <div>
-        <dt>Agent</dt>
-        <dd id="agent-name">-</dd>
+        <h1>Reachy Mini</h1>
+        <p>Agora conversation and local event check-in</p>
       </div>
-      <div>
-        <dt>Config mode</dt>
-        <dd id="agent-config-mode">-</dd>
+      <p id="status" class="connection-status">Initializing...</p>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="Reachy controls">
+      <button id="conversation-tab" class="tab is-active" type="button" role="tab" aria-selected="true" aria-controls="conversation-panel" data-tab="conversation">Conversation</button>
+      <button id="checkin-tab" class="tab" type="button" role="tab" aria-selected="false" aria-controls="checkin-panel" data-tab="checkin">Check-In</button>
+    </nav>
+
+    <section id="conversation-panel" class="tab-panel" role="tabpanel" aria-labelledby="conversation-tab">
+      <div class="controls">
+        <button id="start-agent" type="button">Start ConvoAI</button>
+        <button id="stop-agent" type="button" disabled>Stop ConvoAI</button>
+        <button id="enable-audio" class="secondary-button" type="button">Enable audio</button>
       </div>
-      <div>
-        <dt>Config file</dt>
-        <dd id="agent-config-file">-</dd>
+      <dl class="meta">
+        <div><dt>Agent</dt><dd id="agent-name">-</dd></div>
+        <div><dt>Config mode</dt><dd id="agent-config-mode">-</dd></div>
+        <div><dt>Config file</dt><dd id="agent-config-file">-</dd></div>
+        <div><dt>Configured agentId</dt><dd id="configured-agent-id">-</dd></div>
+        <div><dt>Agent RTC UID</dt><dd id="agent-rtc-uid">-</dd></div>
+        <div><dt>Runtime agentId</dt><dd id="runtime-agent-id">Not started</dd></div>
+      </dl>
+      <h2>Session log</h2>
+      <pre id="log"></pre>
+    </section>
+
+    <section id="checkin-panel" class="tab-panel" role="tabpanel" aria-labelledby="checkin-tab" hidden>
+      <div class="checkin-grid">
+        <section class="camera-section" aria-labelledby="camera-heading">
+          <div class="section-heading">
+            <div><p class="eyebrow">Reachy camera</p><h2 id="camera-heading">Present Luma QR</h2></div>
+            <span class="camera-live">Live</span>
+          </div>
+          <div class="video-frame">
+            <div id="local-video" class="video"></div>
+            <span class="target-corner target-top-left"></span>
+            <span class="target-corner target-top-right"></span>
+            <span class="target-corner target-bottom-left"></span>
+            <span class="target-corner target-bottom-right"></span>
+          </div>
+        </section>
+
+        <aside id="checkin-result" class="checkin-result" data-state="ready" aria-live="polite">
+          <p class="eyebrow">Check-in status</p>
+          <h2 id="checkin-state">Ready</h2>
+          <p id="checkin-message">Say “check in,” then hold your Luma QR code in front of Reachy.</p>
+          <div class="last-checkin"><span>Last check-in</span><strong id="last-checkin">None yet</strong></div>
+        </aside>
       </div>
-      <div>
-        <dt>Configured agentId</dt>
-        <dd id="configured-agent-id">-</dd>
+
+      <div class="records-heading">
+        <div><p class="eyebrow">Local database</p><h2>Recent check-ins</h2></div>
+        <a id="export-checkins" class="export-button" href="/api/checkins/export.xlsx" download>↓ Export Excel</a>
       </div>
-      <div>
-        <dt>Agent RTC UID</dt>
-        <dd id="agent-rtc-uid">-</dd>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>Guest</th><th>Email</th><th>Event</th><th>Checked in</th></tr></thead>
+          <tbody id="checkin-rows"><tr><td colspan="4" class="empty-row">No local check-ins yet.</td></tr></tbody>
+        </table>
       </div>
-      <div>
-        <dt>Runtime agentId</dt>
-        <dd id="runtime-agent-id">Not started</dd>
-      </div>
-    </dl>
-    <div class="grid">
-      <section>
-        <h2>Reachy Mini Camera</h2>
-        <div id="local-video" class="video"></div>
-      </section>
-    </div>
-    <pre id="log"></pre>
+    </section>
   </main>
-  <script type="module" src="/static/app.js?v=20260618-awaited-rtc-leave"></script>
+  <script type="module" src="/static/app.js?v=20260619-luma-checkin"></script>
 </body>
 </html>

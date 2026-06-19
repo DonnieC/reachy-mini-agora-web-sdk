@@ -63,13 +63,63 @@ function setAgentRunning(running) {
 }
 
 function setCheckinState(state, message, record = null) {
+  const resultEl = document.getElementById("checkin-result");
   const stateEl = document.getElementById("checkin-state");
   const messageEl = document.getElementById("checkin-message");
   const lastEl = document.getElementById("last-checkin");
   if (stateEl) stateEl.textContent = state;
   if (messageEl) messageEl.textContent = message;
+  if (resultEl) resultEl.dataset.state = state.toLowerCase().replaceAll(" ", "_");
   if (lastEl && record) {
     lastEl.textContent = `${record.guestName} · ${new Date(record.checkedInAt).toLocaleString()}`;
+  }
+}
+
+function selectTab(name) {
+  document.querySelectorAll("[data-tab]").forEach((button) => {
+    const selected = button.dataset.tab === name;
+    button.classList.toggle("is-active", selected);
+    button.setAttribute("aria-selected", String(selected));
+  });
+  document.getElementById("conversation-panel").hidden = name !== "conversation";
+  document.getElementById("checkin-panel").hidden = name !== "checkin";
+}
+
+function appendCell(row, value) {
+  const cell = document.createElement("td");
+  cell.textContent = value || "-";
+  row.appendChild(cell);
+}
+
+async function loadRecentCheckins() {
+  const body = document.getElementById("checkin-rows");
+  if (!body) return;
+  try {
+    const response = await fetch("/api/checkins", { cache: "no-store" });
+    if (!response.ok) throw new Error(`status ${response.status}`);
+    const payload = await response.json();
+    const records = Array.isArray(payload.checkins) ? payload.checkins.slice().reverse() : [];
+    body.replaceChildren();
+    if (records.length === 0) {
+      const row = document.createElement("tr");
+      const cell = document.createElement("td");
+      cell.colSpan = 4;
+      cell.className = "empty-row";
+      cell.textContent = "No local check-ins yet.";
+      row.appendChild(cell);
+      body.appendChild(row);
+      return;
+    }
+    records.slice(0, 20).forEach((record) => {
+      const row = document.createElement("tr");
+      appendCell(row, record.guestName);
+      appendCell(row, record.guestEmail);
+      appendCell(row, record.eventId);
+      appendCell(row, new Date(record.checkedInAt).toLocaleString());
+      body.appendChild(row);
+    });
+  } catch (error) {
+    log(`Unable to load recent check-ins: ${error.message}`);
   }
 }
 
@@ -316,6 +366,9 @@ function renderCheckinResult(result) {
     agent_unavailable: "Checked in locally",
   };
   setCheckinState(states[result.status] || "Unable to verify", result.message || "Check-in failed.", result.record);
+  if (["checked_in", "already_checked_in", "agent_unavailable"].includes(result.status)) {
+    loadRecentCheckins();
+  }
 }
 
 async function runLumaCheckin() {
@@ -326,6 +379,7 @@ async function runLumaCheckin() {
   }
 
   checkinInProgress = true;
+  selectTab("checkin");
   setCheckinState("Scanning", "Hold the Luma QR code steady in front of Reachy's camera.");
   try {
     const video = document.querySelector("#local-video video");
@@ -616,6 +670,10 @@ enableAudioBtn.addEventListener("click", () => {
   playRemoteAudio();
 });
 
+document.querySelectorAll("[data-tab]").forEach((button) => {
+  button.addEventListener("click", () => selectTab(button.dataset.tab));
+});
+
 startAgentBtn.addEventListener("click", async () => {
   startAgentBtn.disabled = true;
   try {
@@ -677,6 +735,8 @@ async function checkBackendHealth() {
 window.addEventListener("load", async () => {
   setAgentRunning(false);
   setStatus("Ready. Press Start ConvoAI to join RTC.");
+  selectTab("conversation");
+  await loadRecentCheckins();
   heartbeatTimer = setInterval(() => {
     checkBackendHealth();
   }, 1500);

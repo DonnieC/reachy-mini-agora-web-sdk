@@ -1,9 +1,8 @@
 """Luma QR parsing and public guest lookup."""
 
 from __future__ import annotations
-
-from dataclasses import dataclass
 from typing import Any
+from dataclasses import dataclass
 from urllib.parse import parse_qs, urlparse
 
 import requests
@@ -41,6 +40,7 @@ class LumaClient:
     endpoint = "https://public-api.luma.com/v1/events/guests/get"
 
     def __init__(self, session: requests.Session | None = None) -> None:
+        """Initialize with an optional HTTP session for testing and reuse."""
         self._session = session or requests.Session()
 
     def get_guest(self, event_id: str, key: str) -> dict[str, Any]:

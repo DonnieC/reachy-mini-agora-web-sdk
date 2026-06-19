@@ -127,6 +127,18 @@ Alternative startup path:
 - If the app has already been installed with `pip install -e .`, you can also open `http://localhost:8000`, find `reachy_mini_agora_web_sdk` in the Applications list, and turn it on from the Reachy Mini dashboard.
 - That dashboard entry starts the same WebRTC server flow.
 
+## Local Luma QR Check-In
+
+This demo can identify a Luma guest and record a local check-in without Luma Plus. It does not update the guest's official check-in status in Luma.
+
+1. Set `AGORA_AGENT_CONFIG_MODE=image` in `.env` so ConvoAI receives Reachy's camera images.
+2. Start ConvoAI from the web app.
+3. Say “check in” to Reachy.
+4. When Reachy asks, hold the Luma QR code steady in front of the camera for up to 10 seconds.
+5. After validation, Reachy announces whether the guest was checked in or had already checked in.
+
+Records persist in `data/checkins.sqlite3`. Open the **Check-In** tab and select **Export Excel** to download the local records as `luma-checkins.xlsx`. Raw QR ticket keys and Luma debugging responses are not included in the workbook.
+
 ## 6. Runtime Behavior in Web Mode (Current)
 - The page automatically requests media permission and enumerates devices.
 - Reachy mic/cam/speaker are automatically bound.

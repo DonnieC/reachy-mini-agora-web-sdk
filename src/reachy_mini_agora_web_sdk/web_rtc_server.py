@@ -16,16 +16,16 @@ from fastapi.responses import Response, FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from reachy_mini_agora_web_sdk.luma_client import LumaClient
+from reachy_mini_agora_web_sdk.checkin_store import CheckinStore, StoredCheckin
 from reachy_mini_agora_web_sdk.checkin_export import build_checkins_workbook
 from reachy_mini_agora_web_sdk.checkin_service import CheckinService
-from reachy_mini_agora_web_sdk.checkin_store import CheckinStore, StoredCheckin
 from reachy_mini_agora_web_sdk.web_motion_bridge import (
     AudioChunkPayload,
     SessionStatePayload,
     WebSpeechMotionBridge,
 )
-from reachy_mini_agora_web_sdk.web_datastream_processor import WebDatastreamProcessor
 from reachy_mini_agora_web_sdk.web_session_service import WebSessionService
+from reachy_mini_agora_web_sdk.web_datastream_processor import WebDatastreamProcessor
 
 
 logger = logging.getLogger(__name__)

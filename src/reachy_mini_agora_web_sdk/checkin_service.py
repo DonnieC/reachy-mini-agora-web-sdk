@@ -1,17 +1,16 @@
 """Local Luma check-in orchestration."""
 
 from __future__ import annotations
-
 import hashlib
 import logging
-from dataclasses import dataclass
+from typing import Any, Callable, Awaitable, cast
 from datetime import UTC, datetime
-from typing import Any, Awaitable, Callable
+from dataclasses import dataclass
 
 import requests
 
-from reachy_mini_agora_web_sdk.checkin_store import CheckinRecord, CheckinStore, StoredCheckin
 from reachy_mini_agora_web_sdk.luma_client import LumaClient, parse_luma_qr
+from reachy_mini_agora_web_sdk.checkin_store import CheckinStore, CheckinRecord, StoredCheckin
 
 
 logger = logging.getLogger(__name__)
@@ -45,7 +44,7 @@ def _guest_from_payload(payload: dict[str, Any]) -> dict[str, Any] | None:
         return nested
     data = payload.get("data")
     if isinstance(data, dict) and isinstance(data.get("guest"), dict):
-        return data["guest"]
+        return cast(dict[str, Any], data["guest"])
     return payload
 
 
@@ -67,6 +66,7 @@ class CheckinService:
         store: CheckinStore,
         speaker: Callable[[str], Awaitable[bool]],
     ) -> None:
+        """Initialize the service with lookup, storage, and speech adapters."""
         self._client = client
         self._store = store
         self._speaker = speaker
