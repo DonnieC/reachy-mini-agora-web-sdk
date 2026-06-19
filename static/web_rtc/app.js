@@ -1,3 +1,9 @@
+import {
+  QrScannerUnavailableError,
+  extractActionPayload,
+  scanQrFrames,
+} from "./qr_checkin.mjs";
+
 const statusEl = document.getElementById("status");
 const logEl = document.getElementById("log");
 const startAgentBtn = document.getElementById("start-agent");
@@ -27,6 +33,8 @@ let remoteAudioSampleRate = 24000;
 let resampleCarry = new Float32Array(0);
 let resamplePos = 0;
 let pcm16Carry = new Int16Array(0);
+let checkinInProgress = false;
+let checkinCooldownUntil = 0;
 
 const TARGET_SR = 16000;
 const CHUNK_SAMPLES = 320; // 20ms at 16kHz for faster wobble response
@@ -52,6 +60,17 @@ function setText(el, text, fallback = "-") {
 function setAgentRunning(running) {
   startAgentBtn.disabled = running;
   stopAgentBtn.disabled = !running;
+}
+
+function setCheckinState(state, message, record = null) {
+  const stateEl = document.getElementById("checkin-state");
+  const messageEl = document.getElementById("checkin-message");
+  const lastEl = document.getElementById("last-checkin");
+  if (stateEl) stateEl.textContent = state;
+  if (messageEl) messageEl.textContent = message;
+  if (lastEl && record) {
+    lastEl.textContent = `${record.guestName} · ${new Date(record.checkedInAt).toLocaleString()}`;
+  }
 }
 
 function renderSessionMetadata(data) {
@@ -275,6 +294,68 @@ async function postDatastreamMessage(payload) {
   }
 }
 
+async function postCheckin(qrValue) {
+  const response = await fetch("/api/checkins", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ qr_value: qrValue }),
+  });
+  if (!response.ok) {
+    throw new Error(`Check-in request failed: ${response.status}`);
+  }
+  return response.json();
+}
+
+function renderCheckinResult(result) {
+  const states = {
+    checked_in: "Checked in locally",
+    already_checked_in: "Already checked in",
+    invalid_qr: "Unable to verify",
+    guest_not_found: "Unable to verify",
+    lookup_unavailable: "Unable to verify",
+    agent_unavailable: "Checked in locally",
+  };
+  setCheckinState(states[result.status] || "Unable to verify", result.message || "Check-in failed.", result.record);
+}
+
+async function runLumaCheckin() {
+  const now = Date.now();
+  if (checkinInProgress || now < checkinCooldownUntil) {
+    log("Ignored repeated Luma check-in action during active scan or cooldown");
+    return;
+  }
+
+  checkinInProgress = true;
+  setCheckinState("Scanning", "Hold the Luma QR code steady in front of Reachy's camera.");
+  try {
+    const video = document.querySelector("#local-video video");
+    if (!video) {
+      throw new QrScannerUnavailableError("Reachy camera preview is not ready");
+    }
+    if (!("BarcodeDetector" in window)) {
+      throw new QrScannerUnavailableError();
+    }
+    const detector = new window.BarcodeDetector({ formats: ["qr_code"] });
+    const qrValue = await scanQrFrames({ detector, frameSource: video });
+    setCheckinState("Validating", "Verifying the ticket...");
+    const result = await postCheckin(qrValue || "scan-timeout");
+    renderCheckinResult(result);
+    log("Luma check-in completed", { status: result.status, recordId: result.record?.id || null });
+  } catch (error) {
+    log(`Luma QR scan failed: ${error.message}`);
+    try {
+      const result = await postCheckin("scan-unavailable");
+      renderCheckinResult(result);
+    } catch (requestError) {
+      setCheckinState("Unable to verify", "The check-in service is unavailable. Please try again.");
+      log(`Unable to announce scan failure: ${requestError.message}`);
+    }
+  } finally {
+    checkinInProgress = false;
+    checkinCooldownUntil = Date.now() + 2500;
+  }
+}
+
 async function playRemoteAudio() {
   if (!remoteAudioTrack) {
     log("No remote audio track is available yet");
@@ -436,6 +517,11 @@ async function join() {
     }
     const packed = decodePackedDatastreamText(text);
     const effective = packed || parsed;
+    const action = extractActionPayload(effective);
+    if (action?.action_type === "check_in_luma") {
+      await runLumaCheckin();
+      return;
+    }
     if (effective && effective.object === "message.user") {
       if (typeof effective.content === "string") {
         try {

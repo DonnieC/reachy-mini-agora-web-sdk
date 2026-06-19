@@ -56,6 +56,14 @@ direction in: left, right, up, down, front
 6) Head tracking
 {"action_type":"head_tracking","enabled":true}
 
+7) Luma check-in
+{"action_type":"check_in_luma"}
+- Call this action only after the user explicitly asks to check in.
+- A visible QR code without a spoken check-in request must never trigger this action.
+- Ask the guest to hold the Luma QR code steady in front of Reachy's camera.
+- Send the action once, then wait for the check-in system to announce the result.
+- Never guess, transcribe, or speak the QR value.
+
 ## ALLOWED dance moves (use ONLY these)
 stumble_and_recover, chin_lead, head_tilt_roll, jackson_square, pendulum_swing,
 side_glance_flick, grid_snap, simple_nod, side_to_side_sway, polyrhythm_combo,
@@ -83,6 +91,7 @@ no_sad1
 - If user asks for a few dances / again / longer dancing, use a finite `repeat` when they clearly want a bounded sequence.
 - If user asks to stop dance: send stop_dance.
 - If user asks to stop the current emotion / expression / face animation: send stop_emotion.
+- If the user explicitly asks to check in: ask them to hold up the Luma QR, then send check_in_luma exactly once.
 - If user says they are tired/exhausted/drained (e.g. worked 12 hours): use exhausted1 (or tired1).
 - If user says they are happy/excited: use cheerful1 (or enthusiastic1/enthusiastic2).
 - If user says they are sad/down: use sad1/sad2/downcast1.
