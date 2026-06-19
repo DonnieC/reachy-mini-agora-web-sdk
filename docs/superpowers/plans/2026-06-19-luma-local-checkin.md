@@ -336,7 +336,7 @@ def test_speak_posts_to_active_agent(self) -> None:
     post.assert_called_once_with(
         "https://api.agora.io/api/conversational-ai-agent/v2/projects/app/agents/agent-123/speak",
         headers={"Authorization": manager._get_auth_header(), "Content-Type": "application/json"},
-        json={"text": "Welcome, Maya Chen. You're checked in.", "priority": "normal", "interruptable": False},
+        json={"text": "Welcome, Maya Chen. You're checked in.", "priority": "APPEND", "interruptable": False},
         timeout=10,
     )
 ```
@@ -351,7 +351,7 @@ Expected: new speech tests FAIL because the methods are absent.
 
 - [ ] **Step 3: Implement Agora speech methods**
 
-Add `AgentManager.speak(text, priority="normal", interruptable=False) -> bool` using Agora's documented `/agents/{agent_id}/speak` endpoint. Reject empty text or missing `agent_id`; return true for HTTP 200/204; log status without logging guest text. Add a lock-protected `WebSessionService.speak(text) -> bool` that delegates only while the current manager is active.
+Add `AgentManager.speak(text, priority="APPEND", interruptable=False) -> bool` using Agora's documented `/agents/{agent_id}/speak` endpoint. Accept only Agora's documented uppercase priorities `INTERRUPT`, `APPEND`, and `IGNORE`. Reject empty text or missing `agent_id`; return true for HTTP 200/204; log status without logging guest text. Add a lock-protected `WebSessionService.speak(text) -> bool` that delegates only while the current manager is active.
 
 - [ ] **Step 4: Run speech tests and verify they pass**
 
