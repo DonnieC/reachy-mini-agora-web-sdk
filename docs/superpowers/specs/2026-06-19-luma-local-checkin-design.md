@@ -2,7 +2,7 @@
 
 ## Goal
 
-Add a Luma QR check-in workflow that does not require Luma Plus. The always-running Agora ConvoAI agent observes the Reachy Mini camera feed, decides when a guest is presenting a ticket, triggers a local check-in action, and welcomes a successfully verified guest by name.
+Add a Luma QR check-in workflow that does not require Luma Plus. The always-running Agora ConvoAI agent listens for a guest's check-in request, triggers a bounded QR-scanning session using the Reachy Mini camera feed, and welcomes a successfully verified guest by name.
 
 The application records check-ins locally and can export them as an Excel workbook. It does not update Luma's official check-in state.
 
@@ -10,7 +10,7 @@ The application records check-ins locally and can export them as an Excel workbo
 
 ### Included
 
-- Agent-triggered QR check-in from the Reachy Mini camera feed.
+- Agent-triggered QR check-in after a spoken check-in request.
 - Deterministic QR decoding in the browser.
 - Guest lookup through Luma's public guest endpoint.
 - Persistent local SQLite records.
@@ -32,16 +32,17 @@ The application records check-ins locally and can export them as an Excel workbo
 The browser owns the Reachy camera track in the current WebRTC runtime. The Python motion bridge has no camera frame buffer. QR decoding therefore stays in the browser, while validation, persistence, and Agora REST calls stay in FastAPI.
 
 1. The browser publishes the Reachy Mini camera and microphone to the RTC channel.
-2. The image-enabled ConvoAI configuration supplies camera images to the vision-capable LLM.
-3. When the LLM sees a guest intentionally presenting a Luma ticket, it invokes `_publish_message` with a local `check_in_luma` action.
-4. The browser receives the action over the Agora data stream and scans the current local video frame for a QR code.
-5. The browser sends the decoded QR value to a FastAPI check-in endpoint.
-6. FastAPI validates the URL shape, extracts the Luma guest or ticket key, and calls Luma's public guest lookup endpoint.
-7. A successful lookup is inserted into SQLite in one transaction. A unique ticket fingerprint makes the operation idempotent.
-8. FastAPI uses the active runtime agent ID to request a short spoken result from Agora's agent `speak` API.
-9. The focused check-in view displays success, duplicate, or failure status and refreshes its recent-record list.
+2. The image-enabled ConvoAI configuration continuously supplies camera images to the vision-capable LLM.
+3. The guest asks Reachy to check in using a clear phrase such as "check in" or its equivalent in the active conversation language.
+4. ConvoAI recognizes that intent and invokes `_publish_message` with a local `check_in_luma` action. Camera images alone never trigger check-in.
+5. The browser receives the action over the Agora data stream and opens a 10-second scanning window. It samples current local video frames until it decodes one QR code or the window expires.
+6. The browser sends the decoded QR value to a FastAPI check-in endpoint.
+7. FastAPI validates the URL shape, extracts the Luma guest or ticket key, and calls Luma's public guest lookup endpoint.
+8. A successful lookup is inserted into SQLite in one transaction. A unique ticket fingerprint makes the operation idempotent.
+9. FastAPI uses the active runtime agent ID to request a short spoken result from Agora's agent `speak` API.
+10. The focused check-in view displays success, duplicate, or failure status and refreshes its recent-record list.
 
-The LLM decides when to initiate the workflow. It does not provide the decoded ticket value, validate guests, or write records.
+The LLM decides when to initiate the workflow from conversational intent. It does not initiate check-in solely because a QR code is visible, provide the decoded ticket value, validate guests, or write records.
 
 ## Components
 
@@ -53,11 +54,11 @@ The image-mode prompt gains one action:
 {"action_type":"check_in_luma"}
 ```
 
-The agent should call it only when a person clearly presents a QR ticket for check-in. It should not guess QR contents or announce success before validation. The backend-generated `speak` request delivers the final guest-specific message because the existing `_publish_message` bridge does not return local tool results to the LLM.
+The agent should call it only after the user clearly requests check-in. Merely seeing a QR code or ticket is insufficient. The agent should ask the guest to hold the Luma QR code in front of Reachy's camera, then call the action without guessing QR contents or announcing success before validation. The backend-generated `speak` request delivers the final guest-specific message because the existing `_publish_message` bridge does not return local tool results to the LLM.
 
 ### Browser QR Coordinator
 
-The browser coordinator listens for `check_in_luma`, prevents overlapping scans, and attempts to decode a QR from the current Reachy video frame. It uses the browser `BarcodeDetector` API for QR decoding. Unsupported-browser and unreadable-frame outcomes are explicit failures and create no record.
+The browser coordinator listens for `check_in_luma`, prevents overlapping scans, and attempts to decode a QR from successive Reachy video frames for up to 10 seconds. It stops immediately after decoding one QR. It uses the browser `BarcodeDetector` API for QR decoding. Unsupported-browser and scan-timeout outcomes are explicit failures and create no record.
 
 The coordinator posts only the decoded QR string to the backend. It never sends Agora or Luma credentials to the browser.
 
@@ -161,7 +162,7 @@ Messages are concise and follow the existing language policy. Guest and ticket v
 - The raw ticket key is never logged, stored, displayed, or exported. Lookup responses are recursively redacted before debugging data is persisted.
 - Logs may contain the ticket fingerprint and internal record ID.
 - Luma requests use explicit connect/read timeouts and do not retry automatically during one scan.
-- The browser applies a short cooldown after each action to prevent the vision agent from creating a scan loop.
+- The browser applies a short cooldown after each action to prevent repeated speech transcripts from creating a scan loop.
 - The backend remains authoritative for duplicate detection even if multiple browser actions arrive.
 
 ## Testing
@@ -179,20 +180,23 @@ Messages are concise and follow the existing language policy. Guest and ticket v
 ### Frontend
 
 - Mock `BarcodeDetector` success, no-code, and unsupported-browser states.
+- Verify the scanner retries across frames for at most 10 seconds and stops after the first decoded QR.
 - Verify one agent action creates at most one in-flight scan.
 - Verify each backend outcome maps to the correct focused-view state.
 - Verify the export control requests the workbook endpoint.
 
 ### Integrated Demo
 
-- Start the image-mode ConvoAI agent and show a valid Luma QR to Reachy.
-- Confirm the LLM emits the action, the browser decodes the frame, one SQLite row appears, and Reachy welcomes the guest.
+- Start the image-mode ConvoAI agent and show a valid Luma QR to Reachy without speaking; confirm no check-in starts.
+- Ask Reachy to check in, then show the QR during the scanning window.
+- Confirm the LLM emits the action, the browser decodes a frame, one SQLite row appears, and Reachy welcomes the guest.
 - Present the same QR again and confirm no second row is added.
 - Export the workbook and confirm the visible record matches SQLite without raw Luma response data.
 
 ## Acceptance Criteria
 
-- A valid Luma ticket presented to Reachy can be checked in without Luma Plus.
+- A spoken check-in request followed by a valid Luma ticket can be checked in without Luma Plus.
+- Showing a QR code without a spoken check-in request never starts the workflow.
 - The check-in is persisted across application restarts.
 - Duplicate tickets never create duplicate rows.
 - Reachy speaks a guest-specific welcome after successful validation.
