@@ -46,6 +46,8 @@ coverage.xml
 
 # Temporary files
 tmp/
+data/
+.superpowers/
 *.log
 cache/
 
